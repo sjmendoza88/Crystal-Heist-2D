@@ -9,26 +9,37 @@ import modelo.mapa.TipoCelda;
  */
 public class Proyectil extends Entidad {
 
-    private final int idPropietario;
+    private final int idDueno;
     private final Direccion direccion;
     private final double velocidad;
     private final int danio;
-    private final boolean perforante;
+    private final boolean esPerforante;
     private int bloquesAtravesados;
 
-    public Proyectil(int idPropietario, double x, double y, Direccion direccion,
-                     double velocidad, int danio, boolean perforante) {
+    public Proyectil(int idDueno, double x, double y, Direccion direccion,
+                     double velocidad, int danio, boolean esPerforante) {
         super(x, y);
-        this.idPropietario = idPropietario;
+        this.idDueno = idDueno;
         this.direccion = direccion;
         this.velocidad = velocidad;
         this.danio = danio;
-        this.perforante = perforante;
+        this.esPerforante = esPerforante;
         this.bloquesAtravesados = 0;
     }
 
     /**
-     * Avanza el proyectil un paso y evalúa colisiones con los muros y bloques del mapa.
+     * Desplaza el proyectil un paso según su dirección y velocidad sin evaluar colisiones.
+     */
+    public void actualizarPosicion() {
+        if (!activa || direccion == null) {
+            return;
+        }
+        x = x + direccion.getDeltaX() * velocidad;
+        y = y + direccion.getDeltaY() * velocidad;
+    }
+
+    /**
+     * Avanza el proyectil un paso y evalúa colisiones básicas con los muros y bloques del mapa.
      * Si es perforante, destruye múltiples bloques destructibles sin detenerse al primer impacto.
      *
      * @param mapa Referencia al mapa del juego.
@@ -38,31 +49,42 @@ public class Proyectil extends Entidad {
             return;
         }
 
-        x = x + direccion.getDeltaX() * velocidad;
-        y = y + direccion.getDeltaY() * velocidad;
+        actualizarPosicion();
 
         int celdaX = getCeldaX();
         int celdaY = getCeldaY();
 
         if (!mapa.esCoordenadaValida(celdaX, celdaY)) {
-            activa = false;
+            destruir();
             return;
         }
 
         TipoCelda celda = mapa.getCelda(celdaX, celdaY);
-        if (celda == TipoCelda.MURO_FIJO || celda == TipoCelda.NUCLEO_ENERGIA) {
-            activa = false;
-        } else if (celda != null && celda.esDestructible()) {
+        if (celda == TipoCelda.MURO_FIJO || celda == TipoCelda.TRAMPA_MURO || celda == TipoCelda.NUCLEO_ENERGIA) {
+            destruir();
+        } else if (celda == TipoCelda.BLOQUE_DESTRUCTIBLE) {
             mapa.destruirBloque(celdaX, celdaY);
-            bloquesAtravesados++;
-            if (!perforante) {
-                activa = false;
+            registrarBloqueAtravesado();
+            if (!esPerforante) {
+                destruir();
             }
         }
     }
 
+    public void destruir() {
+        this.activa = false;
+    }
+
+    public void registrarBloqueAtravesado() {
+        this.bloquesAtravesados++;
+    }
+
+    public int getIdDueno() {
+        return idDueno;
+    }
+
     public int getIdPropietario() {
-        return idPropietario;
+        return idDueno;
     }
 
     public Direccion getDireccion() {
@@ -77,8 +99,12 @@ public class Proyectil extends Entidad {
         return danio;
     }
 
+    public boolean esPerforante() {
+        return esPerforante;
+    }
+
     public boolean isPerforante() {
-        return perforante;
+        return esPerforante;
     }
 
     public int getBloquesAtravesados() {

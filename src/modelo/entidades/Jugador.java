@@ -1,5 +1,7 @@
 package modelo.entidades;
 
+import java.awt.Point;
+import java.util.ArrayList;
 import java.util.List;
 import modelo.mapa.Cristal;
 import modelo.mapa.Mapa;
@@ -69,7 +71,7 @@ public abstract class Jugador extends Entidad {
 
         this.direccion = direccion;
 
-        double velocidadActual = calcularVelocidadActual();
+        double velocidadActual = getVelocidadActual();
         double nuevaX = x + direccion.getDeltaX() * velocidadActual;
         double nuevaY = y + direccion.getDeltaY() * velocidadActual;
 
@@ -144,24 +146,90 @@ public abstract class Jugador extends Entidad {
     }
 
     /**
-     * Derrama los cristales del inventario en el suelo al ser eliminado el jugador.
+     * Derrama todos los cristales del inventario en el suelo en posiciones cercanas
+     * válidas y transitables del mapa. Si el jugador aún no tenía iniciado el respawn
+     * porque su HP llegó a 0, garantiza el estado de eliminación y respawn de 5 segundos.
      *
      * @param mapa Referencia al mapa donde caerán los cristales.
+     * @return Lista de cristales soltados en el suelo.
      */
-    public void derramarCristales(Mapa mapa) {
-        if (mapa == null || cristalesInventario <= 0) {
-            return;
+    public List<Cristal> derramarCristales(Mapa mapa) {
+        List<Cristal> derramados = new ArrayList<>();
+        if (cristalesInventario <= 0) {
+            return derramados;
         }
 
         int centroX = getCeldaX();
         int centroY = getCeldaY();
+        List<Point> posicionesValidas = buscarPosicionesCercanasValidas(mapa, centroX, centroY);
 
         for (int i = 0; i < cristalesInventario; i++) {
-            mapa.agregarCristal(new Cristal(centroX, centroY));
+            Point destino = new Point(centroX, centroY);
+            if (!posicionesValidas.isEmpty()) {
+                destino = posicionesValidas.get(i % posicionesValidas.size());
+            }
+
+            Cristal cristalSoltado = new Cristal(destino.x, destino.y);
+            if (mapa != null) {
+                mapa.agregarCristal(cristalSoltado);
+            }
+            derramados.add(cristalSoltado);
         }
 
         cristalesInventario = 0;
         actualizarNivelResplandor();
+
+        if (hp <= 0 && vivo) {
+            vivo = false;
+            activa = false;
+            tiempoRespawn = DURACION_RESPAWN;
+        }
+
+        return derramados;
+    }
+
+    /**
+     * Sobrecarga sin mapa: suelta los cristales alrededor de la posición actual del jugador.
+     *
+     * @return Lista de cristales soltados en el suelo.
+     */
+    public List<Cristal> derramarCristales() {
+        return derramarCristales(null);
+    }
+
+    /**
+     * Busca celdas transitables cercanas alrededor de (centroX, centroY) para distribuir
+     * los cristales derramados sin colocarlos dentro de muros.
+     */
+    private List<Point> buscarPosicionesCercanasValidas(Mapa mapa, int centroX, int centroY) {
+        List<Point> libresSinCristal = new ArrayList<>();
+        List<Point> transitablesAlternas = new ArrayList<>();
+
+        if (mapa == null) {
+            libresSinCristal.add(new Point(centroX, centroY));
+            return libresSinCristal;
+        }
+
+        int[] offsetsX = {0, 1, -1, 0, 0, 1, -1, 1, -1, 2, -2, 0, 0};
+        int[] offsetsY = {0, 0, 0, 1, -1, 1, -1, -1, 1, 0, 0, 2, -2};
+
+        for (int i = 0; i < offsetsX.length; i++) {
+            int cx = centroX + offsetsX[i];
+            int cy = centroY + offsetsY[i];
+
+            if (mapa.esTransitable(cx, cy)) {
+                if (!mapa.hayCristalEn(cx, cy)) {
+                    libresSinCristal.add(new Point(cx, cy));
+                } else {
+                    transitablesAlternas.add(new Point(cx, cy));
+                }
+            }
+        }
+
+        if (!libresSinCristal.isEmpty()) {
+            return libresSinCristal;
+        }
+        return transitablesAlternas;
     }
 
     /**
@@ -238,14 +306,21 @@ public abstract class Jugador extends Entidad {
     }
 
     /**
-     * Calcula la velocidad real considerando el peso de los cristales transportados.
+     * Devuelve la velocidad real considerando la reducción proporcional por peso de cristales.
      */
-    public double calcularVelocidadActual() {
+    public double getVelocidadActual() {
         double factor = 1.0 - (cristalesInventario * PENALIZACION_POR_CRISTAL);
         if (factor < FACTOR_VELOCIDAD_MINIMA) {
             factor = FACTOR_VELOCIDAD_MINIMA;
         }
         return velocidadBase * factor;
+    }
+
+    /**
+     * Alias compatible de getVelocidadActual().
+     */
+    public double calcularVelocidadActual() {
+        return getVelocidadActual();
     }
 
     public void agregarCristalInventario() {
