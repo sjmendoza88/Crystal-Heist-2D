@@ -2,6 +2,8 @@ package modelo.mecanicas;
 
 import java.util.ArrayList;
 import java.util.List;
+import modelo.consumibles.Consumible;
+import modelo.consumibles.GestorConsumibles;
 import modelo.entidades.Jugador;
 import modelo.entidades.Proyectil;
 import modelo.mapa.Cristal;
@@ -10,11 +12,29 @@ import modelo.mapa.TipoCelda;
 
 /**
  * Gestiona las colisiones físicas entre proyectiles, celdas del mapa,
- * jugadores rivales y cristales en el suelo.
+ * jugadores rivales, cristales y consumibles en el suelo.
  */
 public class GestorColisiones {
 
     public static final double RADIO_IMPACTO_JUGADOR = 0.6;
+
+    private GestorConsumibles gestorConsumibles;
+
+    public GestorColisiones() {
+        this.gestorConsumibles = null;
+    }
+
+    public GestorColisiones(GestorConsumibles gestorConsumibles) {
+        this.gestorConsumibles = gestorConsumibles;
+    }
+
+    public GestorConsumibles getGestorConsumibles() {
+        return gestorConsumibles;
+    }
+
+    public void setGestorConsumibles(GestorConsumibles gestorConsumibles) {
+        this.gestorConsumibles = gestorConsumibles;
+    }
 
     /**
      * Evalúa la colisión de un proyectil activo contra el mapa y contra los jugadores rivales.
@@ -52,7 +72,10 @@ public class GestorColisiones {
 
         boolean impactoBloque = false;
         if (celda == TipoCelda.BLOQUE_DESTRUCTIBLE) {
-            mapa.destruirBloque(celdaX, celdaY);
+            boolean destruido = mapa.destruirBloque(celdaX, celdaY);
+            if (destruido && gestorConsumibles != null) {
+                gestorConsumibles.intentarGenerarAlRomperBloque(celdaX, celdaY);
+            }
             proyectil.registrarBloqueAtravesado();
             impactoBloque = true;
             if (!proyectil.esPerforante()) {
@@ -150,6 +173,16 @@ public class GestorColisiones {
         }
 
         return recogidos;
+    }
+
+    /**
+     * Evalúa si un jugador vivo recoge un consumible activo en su celda actual.
+     */
+    public Consumible procesarColisionJugadorConsumible(Jugador jugador) {
+        if (gestorConsumibles == null) {
+            return null;
+        }
+        return gestorConsumibles.procesarRecoleccion(jugador);
     }
 
     /**

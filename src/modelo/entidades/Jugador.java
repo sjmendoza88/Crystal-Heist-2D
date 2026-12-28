@@ -17,6 +17,7 @@ public abstract class Jugador extends Entidad {
     public static final double DURACION_RESPAWN = 5.0;
     public static final double PENALIZACION_POR_CRISTAL = 0.06;
     public static final double FACTOR_VELOCIDAD_MINIMA = 0.35;
+    public static final double MULTIPLICADOR_PROPULSOR = 1.35;
     public static final double VELOCIDAD_PROYECTIL_PRIMARIO = 0.45;
     public static final int DANIO_PROYECTIL_PRIMARIO = 15;
 
@@ -35,6 +36,12 @@ public abstract class Jugador extends Entidad {
     protected boolean vivo;
     protected double spawnX;
     protected double spawnY;
+    protected boolean propulsorActivo;
+    protected double tiempoPropulsorRestante;
+    protected boolean supercargadorActivo;
+    protected double tiempoSupercargadorRestante;
+    protected boolean camuflajeActivo;
+    protected double tiempoCamuflajeRestante;
 
     public Jugador(int id, String nombre, double spawnX, double spawnY,
                    int hpMax, double velocidadBase, double duracionCooldown) {
@@ -54,6 +61,12 @@ public abstract class Jugador extends Entidad {
         this.duracionCooldown = duracionCooldown;
         this.tiempoRespawn = 0.0;
         this.vivo = true;
+        this.propulsorActivo = false;
+        this.tiempoPropulsorRestante = 0.0;
+        this.supercargadorActivo = false;
+        this.tiempoSupercargadorRestante = 0.0;
+        this.camuflajeActivo = false;
+        this.tiempoCamuflajeRestante = 0.0;
     }
 
     /**
@@ -142,6 +155,7 @@ public abstract class Jugador extends Entidad {
             vivo = false;
             activa = false;
             tiempoRespawn = DURACION_RESPAWN;
+            limpiarEfectosTemporales();
         }
     }
 
@@ -301,14 +315,131 @@ public abstract class Jugador extends Entidad {
     }
 
     protected void iniciarCooldown() {
+        if (supercargadorActivo) {
+            enCooldown = false;
+            tiempoCooldownRestante = 0.0;
+            return;
+        }
         enCooldown = true;
         tiempoCooldownRestante = duracionCooldown;
     }
 
     /**
-     * Devuelve la velocidad real considerando la reducción proporcional por peso de cristales.
+     * Restaura una cantidad fija de HP sin superar hpMax.
+     */
+    public void curar(int cantidad) {
+        if (!vivo || cantidad <= 0) {
+            return;
+        }
+        hp = hp + cantidad;
+        if (hp > hpMax) {
+            hp = hpMax;
+        }
+    }
+
+    /**
+     * Restaura una fracción del HP máximo (por ejemplo, 0.35 = 35%) sin superar hpMax.
+     */
+    public void curarFraccion(double fraccion) {
+        if (!vivo || fraccion <= 0.0) {
+            return;
+        }
+        int cantidad = (int) Math.round(hpMax * fraccion);
+        if (cantidad < 1) {
+            cantidad = 1;
+        }
+        curar(cantidad);
+    }
+
+    /**
+     * Activa el Propulsor de Velocidad para mitigar el peso de los cristales temporalmente.
+     */
+    public void activarPropulsorVelocidad(double duracionSegundos) {
+        if (!vivo || duracionSegundos <= 0.0) {
+            return;
+        }
+        this.propulsorActivo = true;
+        this.tiempoPropulsorRestante = duracionSegundos;
+    }
+
+    /**
+     * Activa el Supercargador, reduciendo a 0 el cooldown actual y evitando nuevos cooldowns
+     * mientras dure el efecto.
+     */
+    public void activarSupercargador(double duracionSegundos) {
+        if (!vivo || duracionSegundos <= 0.0) {
+            return;
+        }
+        this.supercargadorActivo = true;
+        this.tiempoSupercargadorRestante = duracionSegundos;
+        this.enCooldown = false;
+        this.tiempoCooldownRestante = 0.0;
+    }
+
+    /**
+     * Activa el Camuflaje, reduciendo el nivel de resplandor a 0 temporalmente.
+     */
+    public void activarCamuflaje(double duracionSegundos) {
+        if (!vivo || duracionSegundos <= 0.0) {
+            return;
+        }
+        this.camuflajeActivo = true;
+        this.tiempoCamuflajeRestante = duracionSegundos;
+        actualizarNivelResplandor();
+    }
+
+    /**
+     * Actualiza la duración restante de los efectos temporales activos y los revierte al expirar.
+     */
+    public void actualizarEfectosTemporales(double deltaSegundos) {
+        if (deltaSegundos <= 0.0) {
+            return;
+        }
+
+        if (propulsorActivo) {
+            tiempoPropulsorRestante = tiempoPropulsorRestante - deltaSegundos;
+            if (tiempoPropulsorRestante <= 0.0) {
+                propulsorActivo = false;
+                tiempoPropulsorRestante = 0.0;
+            }
+        }
+
+        if (supercargadorActivo) {
+            tiempoSupercargadorRestante = tiempoSupercargadorRestante - deltaSegundos;
+            if (tiempoSupercargadorRestante <= 0.0) {
+                supercargadorActivo = false;
+                tiempoSupercargadorRestante = 0.0;
+            }
+        }
+
+        if (camuflajeActivo) {
+            tiempoCamuflajeRestante = tiempoCamuflajeRestante - deltaSegundos;
+            if (tiempoCamuflajeRestante <= 0.0) {
+                camuflajeActivo = false;
+                tiempoCamuflajeRestante = 0.0;
+                actualizarNivelResplandor();
+            }
+        }
+    }
+
+    private void limpiarEfectosTemporales() {
+        this.propulsorActivo = false;
+        this.tiempoPropulsorRestante = 0.0;
+        this.supercargadorActivo = false;
+        this.tiempoSupercargadorRestante = 0.0;
+        this.camuflajeActivo = false;
+        this.tiempoCamuflajeRestante = 0.0;
+        actualizarNivelResplandor();
+    }
+
+    /**
+     * Devuelve la velocidad real considerando la reducción proporcional por peso de cristales
+     * o el incremento temporal otorgado por el Propulsor de Velocidad.
      */
     public double getVelocidadActual() {
+        if (propulsorActivo) {
+            return velocidadBase * MULTIPLICADOR_PROPULSOR;
+        }
         double factor = 1.0 - (cristalesInventario * PENALIZACION_POR_CRISTAL);
         if (factor < FACTOR_VELOCIDAD_MINIMA) {
             factor = FACTOR_VELOCIDAD_MINIMA;
@@ -336,7 +467,11 @@ public abstract class Jugador extends Entidad {
     }
 
     protected void actualizarNivelResplandor() {
-        this.nivelResplandor = cristalesInventario * 1.5;
+        if (camuflajeActivo) {
+            this.nivelResplandor = 0.0;
+        } else {
+            this.nivelResplandor = cristalesInventario * 1.5;
+        }
     }
 
     public int getId() {
@@ -407,5 +542,33 @@ public abstract class Jugador extends Entidad {
 
     public double getSpawnY() {
         return spawnY;
+    }
+
+    public boolean isPropulsorActivo() {
+        return propulsorActivo;
+    }
+
+    public double getTiempoPropulsorRestante() {
+        return tiempoPropulsorRestante;
+    }
+
+    public boolean isSupercargadorActivo() {
+        return supercargadorActivo;
+    }
+
+    public double getTiempoSupercargadorRestante() {
+        return tiempoSupercargadorRestante;
+    }
+
+    public boolean isCamuflajeActivo() {
+        return camuflajeActivo;
+    }
+
+    public double getTiempoCamuflajeRestante() {
+        return tiempoCamuflajeRestante;
+    }
+
+    public boolean esInvisible() {
+        return camuflajeActivo;
     }
 }
