@@ -13,16 +13,18 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.Polygon;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JProgressBar;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
 import javax.swing.Timer;
@@ -32,9 +34,12 @@ import modelo.modos.TipoModoJuego;
 import red.protocolo.Protocolo;
 
 /**
- * Pantalla 1 de Crystal Heist 2D — Menú de configuración estilo Arcade Neón Retro.
- * Centrado con ancho máximo controlado (fiel a la maqueta), título START NEW GAME,
- * tarjetas redondeadas con halo neón cian, selectores oscuros y tarjetas seleccionables de héroes.
+ * Pantalla 1 de Crystal Heist 2D — Menú START NEW GAME limpio, espaciado y moderno.
+ * Fiel a la maqueta aprobada:
+ * - Título arcade "START NEW GAME" centrado y tipografía Sans-Serif limpia en los controles.
+ * - Tarjeta de héroe con chips de estadísticas limpios + 3 pastillas redondeadas seleccionables.
+ * - Selector visual por pastillas para los 3 mundos (Hielo, Desierto, Fuego) y la modalidad.
+ * - Campos redondeados para Nombre, Aura, IP y Puerto sin sobrecarga visual.
  */
 public class PanelMenuInicio extends FondoArcadeNeon {
 
@@ -57,98 +62,127 @@ public class PanelMenuInicio extends FondoArcadeNeon {
     private final JTextField txtNombre;
     private final JTextField txtHost;
     private final JTextField txtPuerto;
-    private final JComboBox<String> cmbModo;
-    private final JComboBox<String> cmbEscenario;
     private final JComboBox<String> cmbColor;
-    private final JPanel muestraColor;
+    private final PanelPuntoColor puntoColor;
     private final JLabel lblInfoEscenario;
     private final JLabel lblEstado;
 
     private TipoHeroe heroeSeleccionado = TipoHeroe.TIRADOR;
-    private final TarjetaHeroeOpcion optTirador;
-    private final TarjetaHeroeOpcion optTanque;
-    private final TarjetaHeroeOpcion optSaboteador;
+    private TipoEscenario escenarioSeleccionado = TipoEscenario.HIELO;
+    private TipoModoJuego modoSeleccionado = TipoModoJuego.EXTRACCION;
+
+    private final PastillaOpcion pillTirador;
+    private final PastillaOpcion pillTanque;
+    private final PastillaOpcion pillSaboteador;
+
+    private final PastillaMapa pillHielo;
+    private final PastillaMapa pillDesierto;
+    private final PastillaMapa pillFuego;
+
+    private final PastillaOpcion pillExtraccion;
+    private final PastillaOpcion pillSupervivencia;
 
     private final PanelVisorHeroe visorHeroe;
     private final JLabel lblNombreHeroe;
     private final JLabel lblPoderHeroe;
-    private final JLabel lblFraseHeroe;
-    private final JProgressBar barHp;
-    private final JProgressBar barVel;
-    private final JProgressBar barCd;
+    private final JLabel lblStatHp;
+    private final JLabel lblStatVel;
+    private final JLabel lblStatCd;
 
     public PanelMenuInicio(AccionesMenu acciones) {
         super(new GridBagLayout());
-        setBorder(BorderFactory.createEmptyBorder(16, 20, 16, 20));
+        setBorder(BorderFactory.createEmptyBorder(18, 22, 18, 22));
 
-        // Contenedor centrado con ancho máximo controlado (no se estira en monitores anchos)
-        JPanel contenedor = new JPanel(new BorderLayout(0, 14));
+        JPanel contenedor = new JPanel(new BorderLayout(0, 18));
         contenedor.setOpaque(false);
-        contenedor.setPreferredSize(new Dimension(1040, 625));
-        contenedor.setMaximumSize(new Dimension(1080, 660));
+        contenedor.setPreferredSize(new Dimension(980, 560));
+        contenedor.setMaximumSize(new Dimension(1020, 600));
 
-        // --- ENCABEZADO ARCADE CENTRADO: ÚNICAMENTE "START NEW GAME" ---
-        JPanel header = new JPanel(new GridLayout(2, 1, 0, 2));
+        // --- 1. ENCABEZADO CENTRADO LIMPIO ---
+        JPanel header = new JPanel(new GridLayout(2, 1, 0, 4));
         header.setOpaque(false);
 
         JLabel titulo = new JLabel("START NEW GAME", SwingConstants.CENTER);
         titulo.setFont(new Font("Monospaced", Font.BOLD, 34));
         titulo.setForeground(Color.WHITE);
 
-        JLabel subtitulo = new JLabel("SELECCIONA TU HÉROE, ESCENARIO Y CONECTA A LA RED", SwingConstants.CENTER);
-        subtitulo.setFont(new Font("Monospaced", Font.BOLD, 12));
-        subtitulo.setForeground(CIAN_NEON);
+        JLabel subtitulo = new JLabel("Elige tu personaje, selecciona el mapa y entra a La Red", SwingConstants.CENTER);
+        subtitulo.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        subtitulo.setForeground(TEXTO_SUAVE);
 
         header.add(titulo);
         header.add(subtitulo);
         contenedor.add(header, BorderLayout.NORTH);
 
-        // --- CONTENIDO CENTRAL (DOS TARJETAS NEÓN REDONDEADAS) ---
-        JPanel centro = new JPanel(new GridLayout(1, 2, 18, 0));
+        // --- 2. DOS TARJETAS NEÓN LIMPIAS Y EQUILIBRADAS ---
+        JPanel centro = new JPanel(new GridLayout(1, 2, 20, 0));
         centro.setOpaque(false);
 
-        // TARJETA IZQUIERDA: Presentación de Héroes + Personalización
-        JPanel tarjetaJugador = crearTarjetaArcade("1. PRESENTACIÓN DE HÉROES Y PERFIL");
+        // ==================== COLUMNA IZQUIERDA: TU PERSONAJE ====================
+        JPanel tarjetaJugador = crearTarjetaSeccion("1. TU PERSONAJE");
+        JPanel cuerpoIzq = new JPanel();
+        cuerpoIzq.setLayout(new BoxLayout(cuerpoIzq, BoxLayout.Y_AXIS));
+        cuerpoIzq.setOpaque(false);
 
-        JPanel panelPresentacion = crearTarjetaInterna(new BorderLayout(12, 0), 8, 10, new Color(0, 240, 255, 145));
-
+        // Tarjeta limpia del héroe con chips de estadísticas
+        JPanel cardHeroe = crearTarjetaInterna(new BorderLayout(14, 0), 10, 12, new Color(0, 240, 255, 115));
+        cardHeroe.setMaximumSize(new Dimension(Integer.MAX_VALUE, 132));
         visorHeroe = new PanelVisorHeroe();
-        panelPresentacion.add(visorHeroe, BorderLayout.WEST);
+        cardHeroe.add(visorHeroe, BorderLayout.WEST);
 
-        JPanel infoHeroe = new JPanel(new GridLayout(6, 1, 0, 3));
+        JPanel infoHeroe = new JPanel(new BorderLayout(0, 8));
         infoHeroe.setOpaque(false);
-        lblNombreHeroe = new JLabel("DAFT GOLD — TIRADOR");
-        lblNombreHeroe.setFont(new Font("Monospaced", Font.BOLD, 14));
+
+        JPanel textosHeroe = new JPanel(new GridLayout(2, 1, 0, 2));
+        textosHeroe.setOpaque(false);
+        lblNombreHeroe = new JLabel("Daft Gold • Tirador");
+        lblNombreHeroe.setFont(new Font("SansSerif", Font.BOLD, 16));
         lblNombreHeroe.setForeground(EstilosUI.ORO_NUCLEO);
 
-        lblPoderHeroe = new JLabel();
-        lblPoderHeroe.setFont(EstilosUI.FUENTE_PEQUENA);
-        lblPoderHeroe.setForeground(CIAN_NEON);
+        lblPoderHeroe = new JLabel("Disco de Luz Perforante");
+        lblPoderHeroe.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        lblPoderHeroe.setForeground(TEXTO_SUAVE);
 
-        barHp = crearBarraStat(EstilosUI.VERDE_SALUD);
-        barVel = crearBarraStat(CIAN_NEON);
-        barCd = crearBarraStat(EstilosUI.ORO_NUCLEO);
+        textosHeroe.add(lblNombreHeroe);
+        textosHeroe.add(lblPoderHeroe);
+        infoHeroe.add(textosHeroe, BorderLayout.NORTH);
 
-        lblFraseHeroe = new JLabel();
-        lblFraseHeroe.setFont(new Font("SansSerif", Font.ITALIC, 11));
-        lblFraseHeroe.setForeground(new Color(186, 230, 253));
+        JPanel chipsStats = new JPanel(new GridLayout(1, 3, 8, 0));
+        chipsStats.setOpaque(false);
+        lblStatHp = new JLabel("90 HP", SwingConstants.CENTER);
+        lblStatVel = new JLabel("Alta", SwingConstants.CENTER);
+        lblStatCd = new JLabel("6.0s", SwingConstants.CENTER);
+        chipsStats.add(crearChipStat("Vida", lblStatHp, EstilosUI.VERDE_SALUD));
+        chipsStats.add(crearChipStat("Agilidad", lblStatVel, CIAN_NEON));
+        chipsStats.add(crearChipStat("Recarga", lblStatCd, EstilosUI.ORO_NUCLEO));
+        infoHeroe.add(chipsStats, BorderLayout.SOUTH);
 
-        infoHeroe.add(lblNombreHeroe);
-        infoHeroe.add(lblPoderHeroe);
-        infoHeroe.add(barHp);
-        infoHeroe.add(barVel);
-        infoHeroe.add(barCd);
-        infoHeroe.add(lblFraseHeroe);
-        panelPresentacion.add(infoHeroe, BorderLayout.CENTER);
+        cardHeroe.add(infoHeroe, BorderLayout.CENTER);
+        cuerpoIzq.add(cardHeroe);
+        cuerpoIzq.add(Box.createVerticalStrut(14));
 
-        JPanel formJugador = new JPanel(new GridBagLayout());
-        formJugador.setOpaque(false);
-        GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(4, 3, 4, 3);
-        gbc.fill = GridBagConstraints.HORIZONTAL;
-        gbc.weightx = 1.0;
+        // 3 Pastillas horizontales redondeadas para elegir héroe
+        JPanel filaPillsHeroe = new JPanel(new GridLayout(1, 3, 9, 0));
+        filaPillsHeroe.setOpaque(false);
+        filaPillsHeroe.setMaximumSize(new Dimension(Integer.MAX_VALUE, 58));
 
-        txtNombre = crearCampoTexto("Sebastian");
+        pillTirador = new PastillaOpcion("Daft Gold", "Tirador", CIAN_NEON, () -> seleccionarHeroe(TipoHeroe.TIRADOR));
+        pillTanque = new PastillaOpcion("Daft Silver", "Tanque", CIAN_NEON, () -> seleccionarHeroe(TipoHeroe.TANQUE));
+        pillSaboteador = new PastillaOpcion("Sam Flynn", "Saboteador", CIAN_NEON, () -> seleccionarHeroe(TipoHeroe.SABOTEADOR));
+
+        filaPillsHeroe.add(pillTirador);
+        filaPillsHeroe.add(pillTanque);
+        filaPillsHeroe.add(pillSaboteador);
+        cuerpoIzq.add(filaPillsHeroe);
+        cuerpoIzq.add(Box.createVerticalStrut(16));
+
+        // Nombre y Color del Aura lado a lado (campos redondeados limpios)
+        JPanel filaPerfil = new JPanel(new GridLayout(1, 2, 12, 0));
+        filaPerfil.setOpaque(false);
+        filaPerfil.setMaximumSize(new Dimension(Integer.MAX_VALUE, 68));
+
+        txtNombre = crearCampoTextoRedondeado("Sebastian");
+        filaPerfil.add(crearGrupoCampo("Nombre", txtNombre));
 
         String[] nombresColores = new String[COLORES_DISPONIBLES.length];
         for (int i = 0; i < COLORES_DISPONIBLES.length; i++) {
@@ -156,136 +190,143 @@ public class PanelMenuInicio extends FondoArcadeNeon {
         }
         cmbColor = new JComboBox<>(nombresColores);
         estilizarComboArcade(cmbColor);
-
-        muestraColor = new JPanel();
-        muestraColor.setPreferredSize(new Dimension(28, 28));
-        muestraColor.setBackground(Color.decode(COLORES_DISPONIBLES[0][1]));
-        muestraColor.setBorder(BorderFactory.createLineBorder(CIAN_NEON, 1));
+        puntoColor = new PanelPuntoColor(Color.decode(COLORES_DISPONIBLES[0][1]));
         cmbColor.addActionListener(e -> {
             int idx = cmbColor.getSelectedIndex();
             if (idx >= 0 && idx < COLORES_DISPONIBLES.length) {
-                muestraColor.setBackground(Color.decode(COLORES_DISPONIBLES[idx][1]));
+                puntoColor.setColor(Color.decode(COLORES_DISPONIBLES[idx][1]));
             }
         });
 
-        JPanel panelColor = new JPanel(new BorderLayout(8, 0));
-        panelColor.setOpaque(false);
-        panelColor.add(cmbColor, BorderLayout.CENTER);
-        panelColor.add(muestraColor, BorderLayout.EAST);
+        JPanel panelComboColor = new JPanel(new BorderLayout(8, 0));
+        panelComboColor.setOpaque(false);
+        panelComboColor.add(puntoColor, BorderLayout.WEST);
+        panelComboColor.add(cmbColor, BorderLayout.CENTER);
+        filaPerfil.add(crearGrupoCampo("Color del Aura", panelComboColor));
 
-        optTirador = new TarjetaHeroeOpcion("Daft Gold — Tirador (Disco Perforante)", TipoHeroe.TIRADOR);
-        optTanque = new TarjetaHeroeOpcion("Daft Silver — Tanque (Bóveda Hexagonal)", TipoHeroe.TANQUE);
-        optSaboteador = new TarjetaHeroeOpcion("Sam Flynn — Saboteador (Light-Ribbon)", TipoHeroe.SABOTEADOR);
-
-        int fila = 0;
-        agregarFilaFormulario(formJugador, gbc, fila++, "Tu Nombre:", txtNombre);
-        agregarFilaFormulario(formJugador, gbc, fila++, "Aura / Color:", panelColor);
-
-        gbc.gridx = 0;
-        gbc.gridy = fila++;
-        gbc.gridwidth = 2;
-        formJugador.add(optTirador, gbc);
-        gbc.gridy = fila++;
-        formJugador.add(optTanque, gbc);
-        gbc.gridy = fila++;
-        formJugador.add(optSaboteador, gbc);
-
-        JPanel cuerpoIzq = new JPanel(new BorderLayout(0, 8));
-        cuerpoIzq.setOpaque(false);
-        cuerpoIzq.add(panelPresentacion, BorderLayout.NORTH);
-        cuerpoIzq.add(formJugador, BorderLayout.CENTER);
+        cuerpoIzq.add(filaPerfil);
+        cuerpoIzq.add(Box.createVerticalGlue());
 
         tarjetaJugador.add(cuerpoIzq, BorderLayout.CENTER);
         centro.add(tarjetaJugador);
 
-        // TARJETA DERECHA: Escenarios por Dificultad, Red y Recordatorio
-        JPanel tarjetaRed = crearTarjetaArcade("2. ESCENARIO (DIFICULTAD) Y RED TCP");
-        JPanel formRed = new JPanel(new GridBagLayout());
-        formRed.setOpaque(false);
-        GridBagConstraints gbcR = new GridBagConstraints();
-        gbcR.insets = new Insets(6, 3, 6, 3);
-        gbcR.fill = GridBagConstraints.HORIZONTAL;
-        gbcR.weightx = 1.0;
+        // ==================== COLUMNA DERECHA: ESCENARIO Y SALA ====================
+        JPanel tarjetaRed = crearTarjetaSeccion("2. ESCENARIO Y SALA");
+        JPanel cuerpoDer = new JPanel();
+        cuerpoDer.setLayout(new BoxLayout(cuerpoDer, BoxLayout.Y_AXIS));
+        cuerpoDer.setOpaque(false);
 
-        cmbEscenario = new JComboBox<>(new String[]{
-            "1. HIELO — Estación Criogénica (Fácil)",
-            "2. DESIERTO — Dunas de Datos (Medio)",
-            "3. FUEGO — Caldera Volcánica (Difícil)"
-        });
-        estilizarComboArcade(cmbEscenario);
+        // Selector visual de los 3 mapas
+        cuerpoDer.add(crearFilaEtiquetaIzquierda("Mapa y Dificultad"));
+        cuerpoDer.add(Box.createVerticalStrut(6));
+
+        JPanel filaMapas = new JPanel(new GridLayout(1, 3, 9, 0));
+        filaMapas.setOpaque(false);
+        filaMapas.setAlignmentX(LEFT_ALIGNMENT);
+        filaMapas.setMaximumSize(new Dimension(Integer.MAX_VALUE, 64));
+
+        pillHielo = new PastillaMapa(TipoEscenario.HIELO, "Hielo", "Fácil • 2 IA", CIAN_NEON,
+                () -> seleccionarEscenario(TipoEscenario.HIELO));
+        pillDesierto = new PastillaMapa(TipoEscenario.DESIERTO, "Desierto", "Medio • 3 IA", EstilosUI.ORO_NUCLEO,
+                () -> seleccionarEscenario(TipoEscenario.DESIERTO));
+        pillFuego = new PastillaMapa(TipoEscenario.FUEGO, "Fuego", "Difícil • 3 IA", CORAL_ARCADE,
+                () -> seleccionarEscenario(TipoEscenario.FUEGO));
+
+        filaMapas.add(pillHielo);
+        filaMapas.add(pillDesierto);
+        filaMapas.add(pillFuego);
+        cuerpoDer.add(filaMapas);
+        cuerpoDer.add(Box.createVerticalStrut(8));
 
         lblInfoEscenario = new JLabel();
-        lblInfoEscenario.setFont(EstilosUI.FUENTE_PEQUENA);
-        lblInfoEscenario.setForeground(new Color(186, 230, 253));
-        cmbEscenario.addActionListener(e -> actualizarInfoEscenario());
+        lblInfoEscenario.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        lblInfoEscenario.setForeground(TEXTO_SUAVE);
+        JPanel wrapDesc = new JPanel(new BorderLayout());
+        wrapDesc.setOpaque(false);
+        wrapDesc.setAlignmentX(LEFT_ALIGNMENT);
+        wrapDesc.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
+        wrapDesc.add(lblInfoEscenario, BorderLayout.WEST);
+        cuerpoDer.add(wrapDesc);
+        cuerpoDer.add(Box.createVerticalStrut(16));
 
-        cmbModo = new JComboBox<>(new String[]{
-            "Extracción (Competitivo — 10 cristales)",
-            "Supervivencia (Cooperativo — 25 cristales)"
-        });
-        estilizarComboArcade(cmbModo);
+        // Modalidad en 2 pastillas limpias
+        cuerpoDer.add(crearFilaEtiquetaIzquierda("Modalidad de Victoria"));
+        cuerpoDer.add(Box.createVerticalStrut(6));
 
-        txtHost = crearCampoTexto("127.0.0.1");
-        txtPuerto = crearCampoTexto(String.valueOf(Protocolo.PUERTO_DEFECTO));
+        JPanel filaModos = new JPanel(new GridLayout(1, 2, 10, 0));
+        filaModos.setOpaque(false);
+        filaModos.setAlignmentX(LEFT_ALIGNMENT);
+        filaModos.setMaximumSize(new Dimension(Integer.MAX_VALUE, 52));
 
-        int filaR = 0;
-        agregarFilaFormulario(formRed, gbcR, filaR++, "Escenario:", cmbEscenario);
+        pillExtraccion = new PastillaOpcion("Extracción", "PvP • 10 cristales", CIAN_NEON,
+                () -> seleccionarModo(TipoModoJuego.EXTRACCION));
+        pillSupervivencia = new PastillaOpcion("Supervivencia", "Coop • 25 cristales", CIAN_NEON,
+                () -> seleccionarModo(TipoModoJuego.SUPERVIVENCIA));
 
-        gbcR.gridx = 0;
-        gbcR.gridy = filaR++;
-        gbcR.gridwidth = 2;
-        formRed.add(lblInfoEscenario, gbcR);
+        filaModos.add(pillExtraccion);
+        filaModos.add(pillSupervivencia);
+        cuerpoDer.add(filaModos);
+        cuerpoDer.add(Box.createVerticalStrut(18));
 
-        agregarFilaFormulario(formRed, gbcR, filaR++, "Modalidad:", cmbModo);
-        agregarFilaFormulario(formRed, gbcR, filaR++, "IP Servidor:", txtHost);
-        agregarFilaFormulario(formRed, gbcR, filaR++, "Puerto TCP:", txtPuerto);
+        // IP del Servidor (2/3) + Puerto (1/3) lado a lado, limpios y redondeados
+        JPanel filaRed = new JPanel(new GridBagLayout());
+        filaRed.setOpaque(false);
+        filaRed.setAlignmentX(LEFT_ALIGNMENT);
+        filaRed.setMaximumSize(new Dimension(Integer.MAX_VALUE, 68));
 
-        JPanel guiaControles = crearTarjetaInterna(new GridLayout(5, 1, 2, 3), 8, 10, new Color(0, 240, 255, 120));
-        guiaControles.add(crearEtiquetaGuia("RECORDATORIO RÁPIDO:", CORAL_ARCADE, true));
-        guiaControles.add(crearEtiquetaGuia("• Mover: W A S D / Flechas  |  Poder: E / SHIFT", Color.WHITE, false));
-        guiaControles.add(crearEtiquetaGuia("• ESPACIO / J: rompe bloques y elimina a Rinzler", Color.WHITE, false));
-        guiaControles.add(crearEtiquetaGuia("• Portal P1/P2/P3 = ZONA SEGURA contra IA", EstilosUI.VERDE_SALUD, false));
-        guiaControles.add(crearEtiquetaGuia("• F2 inicia la sala al instante (1 a 3 jugadores)", new Color(186, 230, 253), false));
+        txtHost = crearCampoTextoRedondeado("127.0.0.1");
+        txtPuerto = crearCampoTextoRedondeado(String.valueOf(Protocolo.PUERTO_DEFECTO));
 
-        gbcR.gridx = 0;
-        gbcR.gridy = filaR++;
-        gbcR.gridwidth = 2;
-        gbcR.insets = new Insets(10, 3, 2, 3);
-        formRed.add(guiaControles, gbcR);
+        GridBagConstraints gbcRed = new GridBagConstraints();
+        gbcRed.gridy = 0;
+        gbcRed.fill = GridBagConstraints.HORIZONTAL;
+        gbcRed.gridx = 0;
+        gbcRed.weightx = 0.66;
+        gbcRed.insets = new Insets(0, 0, 0, 12);
+        filaRed.add(crearGrupoCampo("IP del Servidor", txtHost), gbcRed);
 
-        tarjetaRed.add(formRed, BorderLayout.CENTER);
+        gbcRed.gridx = 1;
+        gbcRed.weightx = 0.34;
+        gbcRed.insets = new Insets(0, 0, 0, 0);
+        filaRed.add(crearGrupoCampo("Puerto", txtPuerto), gbcRed);
+
+        cuerpoDer.add(filaRed);
+        cuerpoDer.add(Box.createVerticalGlue());
+
+        tarjetaRed.add(cuerpoDer, BorderLayout.CENTER);
         centro.add(tarjetaRed);
 
         contenedor.add(centro, BorderLayout.CENTER);
 
-        // --- PIE CON BOTONES ARCADE REDONDEADOS ---
-        JPanel pie = new JPanel(new BorderLayout(0, 6));
+        // --- 3. BOTONES LIMPIOS Y REDONDEADOS ---
+        JPanel pie = new JPanel(new BorderLayout(0, 8));
         pie.setOpaque(false);
 
         JPanel panelBotones = new JPanel(new FlowLayout(FlowLayout.CENTER, 14, 0));
         panelBotones.setOpaque(false);
 
-        lblEstado = new JLabel("Tip: Abre varias instancias en 127.0.0.1 para probar 3 jugadores simultáneos", SwingConstants.CENTER);
-        lblEstado.setFont(new Font("Monospaced", Font.PLAIN, 11));
-        lblEstado.setForeground(new Color(186, 230, 253));
+        lblEstado = new JLabel("Abre varias ventanas en 127.0.0.1 para jugar hasta 3 jugadores a la vez", SwingConstants.CENTER);
+        lblEstado.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        lblEstado.setForeground(TEXTO_SUAVE);
 
         JButton btnCrearSala = crearBotonArcade(
-                "▶  CREAR SALA (HOST + PLAY)",
+                "▶  Crear Sala (Host + Play)",
                 CORAL_ARCADE,
                 new Color(8, 18, 53),
-                new Font("Monospaced", Font.BOLD, 13)
+                new Font("SansSerif", Font.BOLD, 14)
         );
         JButton btnUnirse = crearBotonArcade(
-                "⚡  UNIRSE A SALA EXISTENTE",
+                "⚡  Unirse a Sala",
                 CIAN_NEON,
                 new Color(4, 18, 74),
-                new Font("Monospaced", Font.BOLD, 13)
+                new Font("SansSerif", Font.BOLD, 14)
         );
         JButton btnInstrucciones = crearBotonArcade(
-                "?  INSTRUCCIONES",
-                new Color(13, 38, 110),
-                CIAN_NEON,
-                new Font("Monospaced", Font.BOLD, 12)
+                "?  Instrucciones",
+                new Color(4, 18, 59, 210),
+                TEXTO_SUAVE,
+                new Font("SansSerif", Font.BOLD, 13),
+                new Color(0, 240, 255, 135)
         );
 
         btnCrearSala.addActionListener(e -> {
@@ -293,12 +334,12 @@ public class PanelMenuInicio extends FondoArcadeNeon {
             if (puerto == null) {
                 return;
             }
-            lblEstado.setText("Iniciando servidor en " + obtenerEscenarioSeleccionado().getNombreMostrar() + "...");
+            lblEstado.setText("Iniciando servidor en " + escenarioSeleccionado.getNombreMostrar() + "...");
             lblEstado.setForeground(CIAN_NEON);
             acciones.onCrearSala(
                     puerto,
-                    obtenerModoSeleccionado(),
-                    obtenerEscenarioSeleccionado(),
+                    modoSeleccionado,
+                    escenarioSeleccionado,
                     txtNombre.getText().trim(),
                     heroeSeleccionado,
                     obtenerColorHexSeleccionado()
@@ -342,64 +383,71 @@ public class PanelMenuInicio extends FondoArcadeNeon {
         add(contenedor, gbcRoot);
 
         actualizarPresentacionHeroe();
-        actualizarInfoEscenario();
+        actualizarEscenarioVisual();
+        actualizarModoVisual();
     }
 
-    private JPanel crearTarjetaArcade(String tituloTexto) {
-        JPanel tarjeta = crearTarjetaNeon(new BorderLayout(0, 10), 8, 12);
+    private JPanel crearTarjetaSeccion(String tituloTexto) {
+        JPanel tarjeta = crearTarjetaNeon(new BorderLayout(0, 12), 12, 16);
         JLabel lbl = new JLabel(tituloTexto);
-        lbl.setFont(new Font("Monospaced", Font.BOLD, 13));
+        lbl.setFont(new Font("SansSerif", Font.BOLD, 12));
         lbl.setForeground(CIAN_NEON);
         lbl.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(0, 240, 255, 85)),
-                BorderFactory.createEmptyBorder(0, 0, 5, 0)
+                BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(0, 240, 255, 65)),
+                BorderFactory.createEmptyBorder(0, 0, 6, 0)
         ));
         tarjeta.add(lbl, BorderLayout.NORTH);
         return tarjeta;
     }
 
-    private JTextField crearCampoTexto(String valorInicial) {
-        JTextField campo = new JTextField(valorInicial);
-        campo.setFont(new Font("Monospaced", Font.BOLD, 12));
-        campo.setBackground(AZUL_CAMPO);
-        campo.setForeground(Color.WHITE);
-        campo.setCaretColor(CIAN_NEON);
-        campo.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(0, 240, 255, 160), 1),
-                BorderFactory.createEmptyBorder(5, 8, 5, 8)
-        ));
-        return campo;
+    private JPanel crearChipStat(String etiqueta, JLabel lblValor, Color colorValor) {
+        JPanel chip = new JPanel(new GridLayout(2, 1, 0, 1)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(new Color(255, 255, 255, 16));
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        chip.setOpaque(false);
+        chip.setBorder(BorderFactory.createEmptyBorder(5, 6, 5, 6));
+
+        JLabel lblTit = new JLabel(etiqueta, SwingConstants.CENTER);
+        lblTit.setFont(new Font("SansSerif", Font.PLAIN, 10));
+        lblTit.setForeground(new Color(180, 205, 235));
+
+        lblValor.setFont(new Font("SansSerif", Font.BOLD, 12));
+        lblValor.setForeground(colorValor);
+
+        chip.add(lblTit);
+        chip.add(lblValor);
+        return chip;
     }
 
-    private JProgressBar crearBarraStat(Color color) {
-        JProgressBar b = new JProgressBar(0, 100);
-        b.setStringPainted(true);
-        b.setForeground(color);
-        b.setBackground(new Color(10, 22, 62));
-        b.setFont(new Font("Monospaced", Font.BOLD, 10));
-        return b;
-    }
-
-    private JLabel crearEtiquetaGuia(String texto, Color color, boolean negrita) {
+    private JPanel crearFilaEtiquetaIzquierda(String texto) {
+        JPanel p = new JPanel(new BorderLayout());
+        p.setOpaque(false);
+        p.setAlignmentX(LEFT_ALIGNMENT);
+        p.setMaximumSize(new Dimension(Integer.MAX_VALUE, 20));
         JLabel lbl = new JLabel(texto);
-        lbl.setForeground(color);
-        lbl.setFont(negrita ? new Font("Monospaced", Font.BOLD, 11) : new Font("Monospaced", Font.PLAIN, 11));
-        return lbl;
+        lbl.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        lbl.setForeground(TEXTO_SUAVE);
+        p.add(lbl, BorderLayout.WEST);
+        return p;
     }
 
-    private void agregarFilaFormulario(JPanel panel, GridBagConstraints gbc, int fila, String etiqueta, java.awt.Component comp) {
-        gbc.gridwidth = 1;
-        gbc.gridx = 0;
-        gbc.gridy = fila;
-        gbc.weightx = 0.28;
+    private JPanel crearGrupoCampo(String etiqueta, java.awt.Component campo) {
+        JPanel p = new JPanel(new BorderLayout(0, 5));
+        p.setOpaque(false);
         JLabel lbl = new JLabel(etiqueta);
-        lbl.setForeground(Color.WHITE);
-        lbl.setFont(new Font("Monospaced", Font.BOLD, 12));
-        panel.add(lbl, gbc);
-
-        gbc.gridx = 1;
-        gbc.weightx = 0.72;
-        panel.add(comp, gbc);
+        lbl.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        lbl.setForeground(TEXTO_SUAVE);
+        p.add(lbl, BorderLayout.NORTH);
+        p.add(campo, BorderLayout.CENTER);
+        return p;
     }
 
     private void seleccionarHeroe(TipoHeroe tipo) {
@@ -407,51 +455,51 @@ public class PanelMenuInicio extends FondoArcadeNeon {
         actualizarPresentacionHeroe();
     }
 
+    private void seleccionarEscenario(TipoEscenario esc) {
+        this.escenarioSeleccionado = esc;
+        actualizarEscenarioVisual();
+    }
+
+    private void seleccionarModo(TipoModoJuego modo) {
+        this.modoSeleccionado = modo;
+        actualizarModoVisual();
+    }
+
     private void actualizarPresentacionHeroe() {
         TipoHeroe h = heroeSeleccionado;
-        optTirador.setSeleccionado(h == TipoHeroe.TIRADOR);
-        optTanque.setSeleccionado(h == TipoHeroe.TANQUE);
-        optSaboteador.setSeleccionado(h == TipoHeroe.SABOTEADOR);
+        pillTirador.setSeleccionado(h == TipoHeroe.TIRADOR);
+        pillTanque.setSeleccionado(h == TipoHeroe.TANQUE);
+        pillSaboteador.setSeleccionado(h == TipoHeroe.SABOTEADOR);
 
         visorHeroe.setHeroe(h);
-        lblNombreHeroe.setText(h.getNombreMostrar().toUpperCase());
+        String rol = (h == TipoHeroe.TIRADOR) ? "Tirador" : (h == TipoHeroe.TANQUE) ? "Tanque" : "Saboteador";
+        String persona = (h == TipoHeroe.TIRADOR) ? "Daft Gold" : (h == TipoHeroe.TANQUE) ? "Daft Silver" : "Sam Flynn";
+        lblNombreHeroe.setText(persona + " • " + rol);
         lblNombreHeroe.setForeground(EstilosUI.parsearColorHex(h.getColorTemaHex(), CIAN_NEON));
-        lblPoderHeroe.setText("Poder: " + h.getNombrePoder());
-        lblFraseHeroe.setText(h.getFraseEntrada());
-        lblFraseHeroe.setFont(new Font("SansSerif", Font.ITALIC, 10));
+        lblPoderHeroe.setText(h.getNombrePoder());
 
-        barHp.setValue((int) Math.round((h.getHpBase() / 150.0) * 100));
-        barHp.setString("Integridad: " + h.getHpBase() + " HP");
-        barVel.setValue((int) Math.round((h.getVelocidadBase() / 0.30) * 100));
-        barVel.setString("Velocidad: " + h.getVelocidadBase());
-        barCd.setValue((int) Math.round(((10.0 - h.getCooldownSegundos()) / 6.0) * 100));
-        barCd.setString("Recarga Poder: " + h.getCooldownSegundos() + "s");
+        lblStatHp.setText(h.getHpBase() + " HP");
+        lblStatVel.setText(h == TipoHeroe.SABOTEADOR ? "Máxima" : (h == TipoHeroe.TIRADOR ? "Alta" : "Media"));
+        lblStatCd.setText(h.getCooldownSegundos() + "s");
     }
 
-    private void actualizarInfoEscenario() {
-        TipoEscenario esc = obtenerEscenarioSeleccionado();
-        String ubicacion = (esc == TipoEscenario.DESIERTO) ? "Reactor al noreste"
-                : (esc == TipoEscenario.FUEGO) ? "Reactor al suroeste" : "Reactor en el centro";
-        lblInfoEscenario.setText(esc.getEtiquetaDificultad() + ": " + esc.getCantidadGuardias()
-                + " Rinzler (" + esc.getHpGuardias() + " HP • " + esc.getDanioGuardias() + " daño) • " + ubicacion);
+    private void actualizarEscenarioVisual() {
+        pillHielo.setSeleccionado(escenarioSeleccionado == TipoEscenario.HIELO);
+        pillDesierto.setSeleccionado(escenarioSeleccionado == TipoEscenario.DESIERTO);
+        pillFuego.setSeleccionado(escenarioSeleccionado == TipoEscenario.FUEGO);
+
+        if (escenarioSeleccionado == TipoEscenario.HIELO) {
+            lblInfoEscenario.setText("Estación Criogénica • Reactor centro • 2 Rinzler (60 HP)");
+        } else if (escenarioSeleccionado == TipoEscenario.DESIERTO) {
+            lblInfoEscenario.setText("Dunas de Datos • Reactor noreste • 3 Rinzler (75 HP)");
+        } else {
+            lblInfoEscenario.setText("Caldera Volcánica • Reactor suroeste • 3 Rinzler (90 HP)");
+        }
     }
 
-    private TipoEscenario obtenerEscenarioSeleccionado() {
-        int idx = cmbEscenario.getSelectedIndex();
-        if (idx == 1) {
-            return TipoEscenario.DESIERTO;
-        }
-        if (idx == 2) {
-            return TipoEscenario.FUEGO;
-        }
-        return TipoEscenario.HIELO;
-    }
-
-    private TipoModoJuego obtenerModoSeleccionado() {
-        if (cmbModo.getSelectedIndex() == 1) {
-            return TipoModoJuego.SUPERVIVENCIA;
-        }
-        return TipoModoJuego.EXTRACCION;
+    private void actualizarModoVisual() {
+        pillExtraccion.setSeleccionado(modoSeleccionado == TipoModoJuego.EXTRACCION);
+        pillSupervivencia.setSeleccionado(modoSeleccionado == TipoModoJuego.SUPERVIVENCIA);
     }
 
     private String obtenerColorHexSeleccionado() {
@@ -483,41 +531,50 @@ public class PanelMenuInicio extends FondoArcadeNeon {
 
     public void mostrarMensajeInfo(String mensaje) {
         lblEstado.setText(mensaje);
-        lblEstado.setForeground(new Color(186, 230, 253));
+        lblEstado.setForeground(TEXTO_SUAVE);
     }
 
     /**
-     * Tarjeta redondeada seleccionable estilo Arcade Neón para cada héroe (igual que la maqueta).
+     * Pastilla redondeada limpia para seleccionar Héroes y Modalidad de juego.
      */
-    private class TarjetaHeroeOpcion extends JPanel {
-        private final String textoBase;
-        private final JLabel lbl;
+    private static class PastillaOpcion extends JPanel {
+        private final Color acento;
+        private final JLabel lblTitulo;
+        private final JLabel lblSub;
         private boolean seleccionado;
 
-        TarjetaHeroeOpcion(String texto, TipoHeroe tipo) {
-            super(new BorderLayout());
-            this.textoBase = texto;
+        PastillaOpcion(String titulo, String subtitulo, Color acento, Runnable onClick) {
+            super(new GridLayout(2, 1, 0, 1));
+            this.acento = acento;
             setOpaque(false);
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            setBorder(BorderFactory.createEmptyBorder(7, 12, 7, 12));
+            setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
-            lbl = new JLabel("○  " + textoBase);
-            lbl.setFont(new Font("Monospaced", Font.BOLD, 12));
-            lbl.setForeground(new Color(203, 230, 255));
-            add(lbl, BorderLayout.CENTER);
+            lblTitulo = new JLabel(titulo, SwingConstants.CENTER);
+            lblTitulo.setFont(new Font("SansSerif", Font.BOLD, 12));
+            lblTitulo.setForeground(Color.WHITE);
+
+            lblSub = new JLabel(subtitulo, SwingConstants.CENTER);
+            lblSub.setFont(new Font("SansSerif", Font.PLAIN, 10));
+            lblSub.setForeground(TEXTO_SUAVE);
+
+            add(lblTitulo);
+            add(lblSub);
 
             addMouseListener(new MouseAdapter() {
                 @Override
                 public void mouseClicked(MouseEvent e) {
-                    seleccionarHeroe(tipo);
+                    if (onClick != null) {
+                        onClick.run();
+                    }
                 }
             });
         }
 
         void setSeleccionado(boolean sel) {
             this.seleccionado = sel;
-            lbl.setText((sel ? "●  " : "○  ") + textoBase);
-            lbl.setForeground(sel ? Color.WHITE : new Color(180, 215, 245));
+            lblTitulo.setForeground(sel ? Color.WHITE : new Color(205, 222, 245));
+            lblSub.setForeground(sel ? TEXTO_SUAVE : new Color(148, 175, 210));
             repaint();
         }
 
@@ -528,19 +585,155 @@ public class PanelMenuInicio extends FondoArcadeNeon {
             int w = getWidth();
             int h = getHeight();
             if (seleccionado) {
-                g2.setColor(new Color(0, 240, 255, 58));
-                g2.fillRoundRect(1, 1, w - 2, h - 2, 12, 12);
-                g2.setColor(CIAN_NEON);
-                g2.setStroke(new BasicStroke(1.8f));
-                g2.drawRoundRect(1, 1, w - 3, h - 3, 12, 12);
+                g2.setColor(new Color(acento.getRed(), acento.getGreen(), acento.getBlue(), 52));
+                g2.fillRoundRect(1, 1, w - 2, h - 2, 14, 14);
+                g2.setColor(acento);
+                g2.setStroke(new BasicStroke(2.0f));
+                g2.drawRoundRect(1, 1, w - 3, h - 3, 14, 14);
             } else {
-                g2.setColor(new Color(4, 16, 56, 175));
-                g2.fillRoundRect(1, 1, w - 2, h - 2, 12, 12);
-                g2.setColor(new Color(0, 240, 255, 65));
-                g2.drawRoundRect(1, 1, w - 3, h - 3, 12, 12);
+                g2.setColor(new Color(4, 18, 59, 185));
+                g2.fillRoundRect(1, 1, w - 2, h - 2, 14, 14);
+                g2.setColor(new Color(255, 255, 255, 42));
+                g2.setStroke(new BasicStroke(1.1f));
+                g2.drawRoundRect(1, 1, w - 3, h - 3, 14, 14);
             }
             g2.dispose();
             super.paintComponent(g);
+        }
+    }
+
+    /**
+     * Pastilla redondeada con mini-icono vectorial para cada escenario (Hielo, Desierto, Fuego).
+     */
+    private static class PastillaMapa extends JPanel {
+        private final TipoEscenario escenario;
+        private final Color acento;
+        private final JLabel lblNombre;
+        private final JLabel lblDif;
+        private boolean seleccionado;
+
+        PastillaMapa(TipoEscenario esc, String nombre, String dificultad, Color acento, Runnable onClick) {
+            super(new BorderLayout(0, 2));
+            this.escenario = esc;
+            this.acento = acento;
+            setOpaque(false);
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+
+            JPanel filaSup = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 0));
+            filaSup.setOpaque(false);
+
+            JPanel icono = new JPanel() {
+                @Override
+                protected void paintComponent(Graphics g) {
+                    Graphics2D g2 = (Graphics2D) g.create();
+                    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    if (escenario == TipoEscenario.HIELO) {
+                        g2.setColor(CIAN_NEON);
+                        Polygon rombo = new Polygon(new int[]{6, 11, 6, 1}, new int[]{1, 6, 11, 6}, 4);
+                        g2.fillPolygon(rombo);
+                    } else if (escenario == TipoEscenario.DESIERTO) {
+                        g2.setColor(EstilosUI.ORO_NUCLEO);
+                        g2.fillOval(2, 2, 8, 8);
+                        g2.drawOval(1, 1, 10, 10);
+                    } else {
+                        g2.setColor(new Color(249, 115, 22));
+                        Polygon llama = new Polygon(new int[]{6, 11, 9, 6, 3, 1}, new int[]{0, 7, 11, 12, 11, 7}, 6);
+                        g2.fillPolygon(llama);
+                        g2.setColor(new Color(253, 224, 71));
+                        g2.fillOval(4, 6, 4, 4);
+                    }
+                    g2.dispose();
+                }
+            };
+            icono.setOpaque(false);
+            icono.setPreferredSize(new Dimension(12, 12));
+
+            lblNombre = new JLabel(nombre);
+            lblNombre.setFont(new Font("SansSerif", Font.BOLD, 12));
+            lblNombre.setForeground(Color.WHITE);
+
+            filaSup.add(icono);
+            filaSup.add(lblNombre);
+
+            lblDif = new JLabel(dificultad, SwingConstants.CENTER);
+            lblDif.setFont(new Font("SansSerif", Font.PLAIN, 10));
+            lblDif.setForeground(acento);
+
+            add(filaSup, BorderLayout.CENTER);
+            add(lblDif, BorderLayout.SOUTH);
+
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    if (onClick != null) {
+                        onClick.run();
+                    }
+                }
+            });
+        }
+
+        void setSeleccionado(boolean sel) {
+            this.seleccionado = sel;
+            lblNombre.setForeground(sel ? Color.WHITE : new Color(205, 222, 245));
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int w = getWidth();
+            int h = getHeight();
+            if (seleccionado) {
+                g2.setColor(new Color(acento.getRed(), acento.getGreen(), acento.getBlue(), 50));
+                g2.fillRoundRect(1, 1, w - 2, h - 2, 14, 14);
+                g2.setColor(acento);
+                g2.setStroke(new BasicStroke(2.0f));
+                g2.drawRoundRect(1, 1, w - 3, h - 3, 14, 14);
+            } else {
+                g2.setColor(new Color(4, 18, 59, 185));
+                g2.fillRoundRect(1, 1, w - 2, h - 2, 14, 14);
+                g2.setColor(new Color(255, 255, 255, 42));
+                g2.setStroke(new BasicStroke(1.1f));
+                g2.drawRoundRect(1, 1, w - 3, h - 3, 14, 14);
+            }
+            g2.dispose();
+            super.paintComponent(g);
+        }
+    }
+
+    /**
+     * Círculo luminoso para mostrar el color del aura seleccionado.
+     */
+    private static class PanelPuntoColor extends JPanel {
+        private Color color;
+
+        PanelPuntoColor(Color inicial) {
+            this.color = inicial;
+            setOpaque(false);
+            setPreferredSize(new Dimension(24, 34));
+        }
+
+        void setColor(Color c) {
+            this.color = c;
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int d = 16;
+            int x = (getWidth() - d) / 2;
+            int y = (getHeight() - d) / 2;
+            g2.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 85));
+            g2.fillOval(x - 3, y - 3, d + 6, d + 6);
+            g2.setColor(color);
+            g2.fillOval(x, y, d, d);
+            g2.setColor(new Color(255, 255, 255, 190));
+            g2.drawOval(x, y, d, d);
+            g2.dispose();
         }
     }
 
@@ -549,9 +742,8 @@ public class PanelMenuInicio extends FondoArcadeNeon {
         private int tick = 0;
 
         PanelVisorHeroe() {
-            setPreferredSize(new Dimension(106, 122));
-            setBackground(new Color(3, 10, 36));
-            setBorder(BorderFactory.createLineBorder(new Color(0, 240, 255, 130), 1));
+            setOpaque(false);
+            setPreferredSize(new Dimension(86, 98));
             new Timer(60, e -> {
                 if (isShowing()) {
                     tick++;
@@ -567,28 +759,23 @@ public class PanelMenuInicio extends FondoArcadeNeon {
 
         @Override
         protected void paintComponent(Graphics g) {
-            super.paintComponent(g);
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
+            g2.setColor(new Color(3, 11, 38));
+            g2.fillRoundRect(0, 0, getWidth(), getHeight(), 14, 14);
+            g2.setColor(new Color(0, 240, 255, 85));
+            g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 14, 14);
+
             Color tema = EstilosUI.parsearColorHex(heroe.getColorTemaHex(), CIAN_NEON);
-            g2.setColor(new Color(tema.getRed(), tema.getGreen(), tema.getBlue(), 34));
-            for (int x = 0; x < getWidth(); x += 16) {
-                g2.drawLine(x, 0, x, getHeight());
-            }
-            for (int y = 0; y < getHeight(); y += 16) {
-                g2.drawLine(0, y, getWidth(), y);
-            }
-
             int cx = getWidth() / 2;
-            int base = getHeight() - 18;
-            g2.setColor(new Color(tema.getRed(), tema.getGreen(), tema.getBlue(), 175));
-            g2.drawOval(cx - 34, base - 7, 68, 14);
-            g2.drawOval(cx - 20, base - 4, 40, 8);
+            int base = getHeight() - 13;
+            g2.setColor(new Color(tema.getRed(), tema.getGreen(), tema.getBlue(), 145));
+            g2.drawOval(cx - 26, base - 5, 52, 10);
 
-            int bob = (int) Math.round(Math.sin(tick * 0.25) * 3.0);
+            int bob = (int) Math.round(Math.sin(tick * 0.22) * 2.5);
             BufferedImage sp = SpritesPixelArt.getSpriteHeroe(heroe);
-            SpritesPixelArt.dibujarCentrado(g2, sp, cx, getHeight() / 2 - 8 + bob, 76);
+            SpritesPixelArt.dibujarCentrado(g2, sp, cx, getHeight() / 2 - 4 + bob, 66);
             g2.dispose();
         }
     }

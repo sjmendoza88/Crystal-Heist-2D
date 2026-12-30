@@ -10,32 +10,37 @@ import java.awt.FontMetrics;
 import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Insets;
 import java.awt.LayoutManager;
 import java.awt.Polygon;
 import java.awt.RenderingHints;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JList;
 import javax.swing.JPanel;
+import javax.swing.JTextField;
 import javax.swing.Timer;
 import javax.swing.plaf.basic.BasicComboBoxUI;
 
 /**
- * Componentes y fondo estilo Arcade Neón Retro:
+ * Componentes y fondo estilo Arcade Neón Moderno:
  * - Cielo azul royal estrellado con nubes pixel-art.
- * - Tarjetas redondeadas con halo neón cian multicapa fieles a la maqueta.
- * - Botones redondeados brillantes y JComboBox oscuros estilizados (sin cajas grises de Swing).
- * - Logo UCAB Neón sin recuadro de fondo.
+ * - Tarjetas redondeadas con halo neón cian multicapa fieles a la maqueta aprobada.
+ * - Campos de texto y combos redondeados con tipografía limpia Sans-Serif.
+ * - Botones redondeados brillantes y Logo UCAB Neón sin recuadro de fondo.
  */
 public class FondoArcadeNeon extends JPanel {
 
     public static final Color CORAL_ARCADE = new Color(255, 111, 97);
     public static final Color CIAN_NEON = new Color(0, 240, 255);
     public static final Color AZUL_TARJETA = new Color(7, 32, 114, 224);
-    public static final Color AZUL_TARJETA_INTERNA = new Color(4, 17, 60, 232);
-    public static final Color AZUL_CAMPO = new Color(4, 16, 56);
+    public static final Color AZUL_TARJETA_INTERNA = new Color(4, 17, 60, 226);
+    public static final Color AZUL_CAMPO = new Color(4, 18, 59);
+    public static final Color TEXTO_SUAVE = new Color(186, 230, 253);
 
     private static final int[][] NUBES = {
         {60, 44, 130}, {360, 24, 165}, {760, 50, 145},
@@ -69,7 +74,7 @@ public class FondoArcadeNeon extends JPanel {
         g2.fillRect(0, 0, w, h);
 
         // Nubes pixel-art cobalto desplazándose suavemente
-        g2.setColor(new Color(30, 86, 217, 120));
+        g2.setColor(new Color(30, 86, 217, 115));
         for (int i = 0; i < NUBES.length; i++) {
             int baseX = NUBES[i][0];
             int y = (int) ((NUBES[i][1] / 600.0) * h);
@@ -82,10 +87,10 @@ public class FondoArcadeNeon extends JPanel {
         }
 
         // Estrellas pixeladas brillantes (cian y cálidas)
-        for (int i = 0; i < 48; i++) {
+        for (int i = 0; i < 46; i++) {
             int sx = (i * 151 + 37) % Math.max(1, w);
             int sy = (i * 97 + 23) % Math.max(1, h);
-            int alpha = (int) (115 + 135 * (0.5 + 0.5 * Math.sin(tick * 0.12 + i)));
+            int alpha = (int) (110 + 135 * (0.5 + 0.5 * Math.sin(tick * 0.12 + i)));
             boolean esCian = (i % 3 != 0);
             g2.setColor(esCian ? new Color(0, 240, 255, alpha) : new Color(255, 180, 140, alpha));
             int sz = (i % 5 == 0) ? 4 : 2;
@@ -100,14 +105,14 @@ public class FondoArcadeNeon extends JPanel {
     }
 
     /**
-     * Tarjeta redondeada con verdadero halo luminoso neón cian multicapa (como en la maqueta).
+     * Tarjeta redondeada con halo luminoso neón cian multicapa.
      */
     public static JPanel crearTarjetaNeon(LayoutManager layout, int paddingV, int paddingH) {
         return crearTarjetaRedondeada(layout, paddingV, paddingH, AZUL_TARJETA, CIAN_NEON, true);
     }
 
     /**
-     * Tarjeta interna redondeada (más oscura, borde sutil brillante) para sub-bloques e instrucciones.
+     * Tarjeta interna redondeada (más oscura, borde limpio) para sub-bloques e instrucciones.
      */
     public static JPanel crearTarjetaInterna(LayoutManager layout, int paddingV, int paddingH, Color colorBorde) {
         return crearTarjetaRedondeada(layout, paddingV, paddingH, AZUL_TARJETA_INTERNA, colorBorde, false);
@@ -122,32 +127,28 @@ public class FondoArcadeNeon extends JPanel {
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 int w = getWidth();
                 int h = getHeight();
-                int pad = glowIntenso ? 7 : 3;
-                int arc = glowIntenso ? 22 : 16;
+                int pad = glowIntenso ? 7 : 2;
+                int arc = glowIntenso ? 24 : 18;
 
                 if (glowIntenso) {
-                    // Halo neón exterior suave en 4 capas (igual que box-shadow de la maqueta)
                     g2.setColor(new Color(borde.getRed(), borde.getGreen(), borde.getBlue(), 22));
                     g2.setStroke(new BasicStroke(8f));
                     g2.drawRoundRect(pad, pad, w - pad * 2 - 1, h - pad * 2 - 1, arc, arc);
 
-                    g2.setColor(new Color(borde.getRed(), borde.getGreen(), borde.getBlue(), 48));
-                    g2.setStroke(new BasicStroke(5f));
+                    g2.setColor(new Color(borde.getRed(), borde.getGreen(), borde.getBlue(), 46));
+                    g2.setStroke(new BasicStroke(4.5f));
                     g2.drawRoundRect(pad, pad, w - pad * 2 - 1, h - pad * 2 - 1, arc, arc);
                 }
 
-                // Relleno azul profundo translúcido
                 g2.setColor(relleno);
                 g2.fillRoundRect(pad, pad, w - pad * 2, h - pad * 2, arc, arc);
 
-                // Resplandor interior sutil
-                g2.setColor(new Color(0, 180, 255, glowIntenso ? 32 : 18));
-                g2.setStroke(new BasicStroke(3f));
+                g2.setColor(new Color(0, 180, 255, glowIntenso ? 28 : 14));
+                g2.setStroke(new BasicStroke(2.5f));
                 g2.drawRoundRect(pad + 2, pad + 2, w - pad * 2 - 5, h - pad * 2 - 5, arc - 2, arc - 2);
 
-                // Borde principal brillante
                 g2.setColor(borde);
-                g2.setStroke(new BasicStroke(glowIntenso ? 2.2f : 1.5f));
+                g2.setStroke(new BasicStroke(glowIntenso ? 2.0f : 1.4f));
                 g2.drawRoundRect(pad, pad, w - pad * 2 - 1, h - pad * 2 - 1, arc, arc);
 
                 g2.dispose();
@@ -155,34 +156,82 @@ public class FondoArcadeNeon extends JPanel {
             }
         };
         panel.setOpaque(false);
-        int extra = glowIntenso ? 10 : 5;
+        int extra = glowIntenso ? 10 : 4;
         panel.setBorder(BorderFactory.createEmptyBorder(paddingV + extra, paddingH + extra, paddingV + extra, paddingH + extra));
         return panel;
     }
 
     /**
-     * Crea un botón Arcade redondeado con resplandor exterior y hover limpio.
+     * Campo de texto limpio, redondeado y moderno (tipografía Sans-Serif sin aspecto antiguo).
      */
-    public static JButton crearBotonArcade(String texto, Color fondo, Color textoColor, Font fuente) {
-        JButton btn = new JButton(texto) {
+    public static JTextField crearCampoTextoRedondeado(String valorInicial) {
+        JTextField campo = new JTextField(valorInicial) {
             @Override
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                 int w = getWidth();
                 int h = getHeight();
+                g2.setColor(AZUL_CAMPO);
+                g2.fillRoundRect(1, 1, w - 2, h - 2, 14, 14);
+                g2.setColor(isFocusOwner() ? CIAN_NEON : new Color(0, 240, 255, 110));
+                g2.setStroke(new BasicStroke(isFocusOwner() ? 1.8f : 1.2f));
+                g2.drawRoundRect(1, 1, w - 3, h - 3, 14, 14);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        campo.setOpaque(false);
+        campo.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        campo.setForeground(Color.WHITE);
+        campo.setCaretColor(CIAN_NEON);
+        campo.setBorder(BorderFactory.createEmptyBorder(9, 13, 9, 13));
+        campo.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusGained(FocusEvent e) {
+                campo.repaint();
+            }
+
+            @Override
+            public void focusLost(FocusEvent e) {
+                campo.repaint();
+            }
+        });
+        return campo;
+    }
+
+    /**
+     * Botón redondeado con resplandor exterior y tipografía limpia.
+     */
+    public static JButton crearBotonArcade(String texto, Color fondo, Color textoColor, Font fuente) {
+        return crearBotonArcade(texto, fondo, textoColor, fuente, null);
+    }
+
+    /**
+     * Botón redondeado con opción de borde exterior personalizado (ideal para botones secundarios).
+     */
+    public static JButton crearBotonArcade(String texto, Color fondo, Color textoColor, Font fuente, Color bordeOpcional) {
+        JButton btn = new JButton(texto) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                int w = getWidth();
+                int h = getHeight();
 
                 Color fill = getModel().isRollover() ? fondo.brighter() : fondo;
-                // Glow suave
-                g2.setColor(new Color(fill.getRed(), fill.getGreen(), fill.getBlue(), 75));
-                g2.fillRoundRect(1, 1, w - 2, h - 2, 16, 16);
+                if (bordeOpcional == null) {
+                    g2.setColor(new Color(fill.getRed(), fill.getGreen(), fill.getBlue(), 70));
+                    g2.fillRoundRect(1, 1, w - 2, h - 2, 18, 18);
+                }
 
                 g2.setColor(fill);
-                g2.fillRoundRect(3, 3, w - 6, h - 6, 12, 12);
+                g2.fillRoundRect(3, 3, w - 6, h - 6, 14, 14);
 
-                g2.setColor(new Color(255, 255, 255, 200));
+                g2.setColor(bordeOpcional != null ? bordeOpcional : new Color(255, 255, 255, 190));
                 g2.setStroke(new BasicStroke(1.5f));
-                g2.drawRoundRect(3, 3, w - 7, h - 7, 12, 12);
+                g2.drawRoundRect(3, 3, w - 7, h - 7, 14, 14);
 
                 g2.setFont(getFont());
                 FontMetrics fm = g2.getFontMetrics();
@@ -205,24 +254,22 @@ public class FondoArcadeNeon extends JPanel {
     }
 
     /**
-     * Estiliza un JComboBox con estética oscura Arcade Neón (eliminando el aspecto gris/blanco de Swing).
+     * Estiliza un JComboBox con estética oscura redondeada y fuente Sans-Serif moderna.
      */
     public static void estilizarComboArcade(JComboBox<String> combo) {
         combo.setBackground(AZUL_CAMPO);
         combo.setForeground(Color.WHITE);
-        combo.setFont(new Font("Monospaced", Font.BOLD, 12));
+        combo.setFont(new Font("SansSerif", Font.PLAIN, 13));
         combo.setFocusable(false);
-        combo.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(0, 240, 255, 160), 1),
-                BorderFactory.createEmptyBorder(3, 8, 3, 4)
-        ));
+        combo.setOpaque(false);
+        combo.setBorder(BorderFactory.createEmptyBorder(4, 10, 4, 6));
         combo.setRenderer(new DefaultListCellRenderer() {
             @Override
             public Component getListCellRendererComponent(JList<?> list, Object value, int index,
                                                           boolean isSelected, boolean cellHasFocus) {
                 super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-                setFont(new Font("Monospaced", Font.BOLD, 12));
-                setBorder(BorderFactory.createEmptyBorder(5, 8, 5, 8));
+                setFont(new Font("SansSerif", Font.PLAIN, 13));
+                setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
                 if (isSelected) {
                     setBackground(new Color(0, 180, 230));
                     setForeground(new Color(4, 16, 56));
@@ -235,9 +282,28 @@ public class FondoArcadeNeon extends JPanel {
         });
         combo.setUI(new BasicComboBoxUI() {
             @Override
+            public void paint(Graphics g, javax.swing.JComponent c) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                int w = c.getWidth();
+                int h = c.getHeight();
+                g2.setColor(AZUL_CAMPO);
+                g2.fillRoundRect(1, 1, w - 2, h - 2, 14, 14);
+                g2.setColor(new Color(0, 240, 255, 110));
+                g2.setStroke(new BasicStroke(1.2f));
+                g2.drawRoundRect(1, 1, w - 3, h - 3, 14, 14);
+                g2.dispose();
+                super.paint(g, c);
+            }
+
+            @Override
             public void paintCurrentValueBackground(Graphics g, java.awt.Rectangle bounds, boolean hasFocus) {
-                g.setColor(AZUL_CAMPO);
-                g.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
+                // Fondo ya pintado con bordes redondeados en paint()
+            }
+
+            @Override
+            protected Insets getInsets() {
+                return new Insets(3, 6, 3, 6);
             }
 
             @Override
@@ -247,23 +313,22 @@ public class FondoArcadeNeon extends JPanel {
                     protected void paintComponent(Graphics g) {
                         Graphics2D g2 = (Graphics2D) g.create();
                         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                        g2.setColor(new Color(9, 32, 98));
-                        g2.fillRect(0, 0, getWidth(), getHeight());
                         int cx = getWidth() / 2;
                         int cy = getHeight() / 2;
                         g2.setColor(CIAN_NEON);
                         g2.fillPolygon(
-                                new int[]{cx - 5, cx + 5, cx},
-                                new int[]{cy - 2, cy - 2, cy + 4},
+                                new int[]{cx - 4, cx + 4, cx},
+                                new int[]{cy - 2, cy - 2, cy + 3},
                                 3
                         );
                         g2.dispose();
                     }
                 };
-                arrow.setPreferredSize(new Dimension(28, 24));
+                arrow.setPreferredSize(new Dimension(24, 24));
                 arrow.setBorder(BorderFactory.createEmptyBorder());
                 arrow.setFocusPainted(false);
                 arrow.setContentAreaFilled(false);
+                arrow.setOpaque(false);
                 return arrow;
             }
         });
@@ -277,7 +342,7 @@ public class FondoArcadeNeon extends JPanel {
 
         public PanelLogoUCABNeon() {
             setOpaque(false);
-            setPreferredSize(new Dimension(92, 92));
+            setPreferredSize(new Dimension(80, 88));
         }
 
         @Override
@@ -287,17 +352,17 @@ public class FondoArcadeNeon extends JPanel {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
-            dibujarPrismaUCAB(g2, 18, new Color(255, 200, 44), new Color(255, 243, 191));
-            dibujarPrismaUCAB(g2, 46, new Color(0, 204, 255), new Color(224, 247, 255));
-            dibujarPrismaUCAB(g2, 74, new Color(16, 209, 120), new Color(209, 250, 229));
+            dibujarPrismaUCAB(g2, 16, new Color(255, 200, 44), new Color(255, 243, 191));
+            dibujarPrismaUCAB(g2, 40, new Color(0, 204, 255), new Color(224, 247, 255));
+            dibujarPrismaUCAB(g2, 64, new Color(16, 209, 120), new Color(209, 250, 229));
 
-            g2.setFont(new Font("Monospaced", Font.BOLD, 18));
+            g2.setFont(new Font("SansSerif", Font.BOLD, 17));
             FontMetrics fm = g2.getFontMetrics();
             String txt = "UCAB";
             int tx = (getWidth() - fm.stringWidth(txt)) / 2;
-            int ty = getHeight() - 5;
+            int ty = getHeight() - 4;
 
-            g2.setColor(new Color(0, 240, 255, 130));
+            g2.setColor(new Color(0, 240, 255, 115));
             g2.drawString(txt, tx + 1, ty + 1);
             g2.setColor(Color.WHITE);
             g2.drawString(txt, tx, ty);
@@ -306,22 +371,22 @@ public class FondoArcadeNeon extends JPanel {
         }
 
         private void dibujarPrismaUCAB(Graphics2D g2, int cx, Color relleno, Color brilloBorde) {
-            g2.setColor(new Color(relleno.getRed(), relleno.getGreen(), relleno.getBlue(), 65));
-            g2.fillOval(cx - 14, 14, 28, 48);
+            g2.setColor(new Color(relleno.getRed(), relleno.getGreen(), relleno.getBlue(), 60));
+            g2.fillOval(cx - 12, 12, 24, 44);
 
             g2.setColor(relleno);
-            g2.fillRect(cx - 2, 2, 4, 11);
-            g2.fillRect(cx - 2, 60, 4, 10);
+            g2.fillRect(cx - 2, 2, 4, 10);
+            g2.fillRect(cx - 2, 56, 4, 10);
 
             Polygon hex = new Polygon(
-                    new int[]{cx, cx + 10, cx + 10, cx, cx - 10, cx - 10},
-                    new int[]{10, 22, 50, 62, 50, 22},
+                    new int[]{cx, cx + 9, cx + 9, cx, cx - 9, cx - 9},
+                    new int[]{10, 21, 47, 58, 47, 21},
                     6
             );
             g2.setColor(relleno);
             g2.fillPolygon(hex);
             g2.setColor(brilloBorde);
-            g2.setStroke(new BasicStroke(1.5f));
+            g2.setStroke(new BasicStroke(1.4f));
             g2.drawPolygon(hex);
             g2.setStroke(new BasicStroke(1f));
         }

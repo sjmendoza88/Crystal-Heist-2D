@@ -14,10 +14,8 @@ import java.awt.Polygon;
 import java.awt.RadialGradientPaint;
 import java.awt.RenderingHints;
 import java.awt.geom.Arc2D;
-import java.awt.geom.Area;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
-import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -49,6 +47,16 @@ public class PanelJuego2D extends JPanel {
     private int frameAnimacion = 0;
     private final Map<Integer, double[]> posVisualJugador = new HashMap<>();
     private final Map<Integer, double[]> posVisualGuardia = new HashMap<>();
+
+    // Caché de texturas pre-renderizadas por (Escenario, tamaño de celda) para mantener 60 FPS fluidos
+    private TipoEscenario cacheEscenario = null;
+    private int cacheTileSize = -1;
+    private int cacheCols = -1;
+    private int cacheFilas = -1;
+    private BufferedImage cacheFondoSuelo;
+    private BufferedImage[] cacheMuros;
+    private BufferedImage cacheDestructible;
+    private BufferedImage cacheNiebla;
 
     public PanelJuego2D() {
         setPreferredSize(new Dimension(COLUMNAS_DEFECTO * TAM_CELDA_BASE, FILAS_DEFECTO * TAM_CELDA_BASE));
@@ -159,6 +167,9 @@ public class PanelJuego2D extends JPanel {
         int oy = (getHeight() - filas * tile) / 2;
         double pulso = 0.5 + 0.5 * Math.sin(frameAnimacion * 0.22);
 
+        // Pre-renderizar caché de bloques/suelo una sola vez al cambiar escenario o tamaño de ventana
+        asegurarCacheTiles(escenario, cols, filas, tile);
+
         // 1. Fondo exterior del bioma
         dibujarFondoExterior(g2, escenario);
 
@@ -211,11 +222,24 @@ public class PanelJuego2D extends JPanel {
         g2.fillRect(0, 0, getWidth(), getHeight());
     }
 
-    private void dibujarSueloBase(Graphics2D g2, int cols, int filas, int tile, int ox, int oy, TipoEscenario esc) {
+    private void asegurarCacheTiles(TipoEscenario esc, int cols, int filas, int tile) {
+        if (esc == cacheEscenario && tile == cacheTileSize && cols == cacheCols && filas == cacheFilas
+                && cacheFondoSuelo != null && cacheMuros != null && cacheDestructible != null) {
+            return;
+        }
+        cacheEscenario = esc;
+        cacheTileSize = tile;
+        cacheCols = cols;
+        cacheFilas = filas;
+
+        // 1. Suelo completo pre-renderizado en una sola imagen (evita 315 fillRect + drawRect por frame)
+        int anchoMapa = cols * tile;
+        int altoMapa = filas * tile;
+        cacheFondoSuelo = new BufferedImage(anchoMapa, altoMapa, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D gs = cacheFondoSuelo.createGraphics();
         Color sueloA;
         Color sueloB;
         Color grilla;
-
         if (esc == TipoEscenario.DESIERTO) {
             sueloA = new Color(74, 44, 16);
             sueloB = new Color(89, 54, 20);
@@ -229,16 +253,65 @@ public class PanelJuego2D extends JPanel {
             sueloB = new Color(15, 43, 76);
             grilla = new Color(0, 229, 255, 38);
         }
-
         for (int fila = 0; fila < filas; fila++) {
             for (int col = 0; col < cols; col++) {
-                int px = ox + col * tile;
-                int py = oy + fila * tile;
-                g2.setColor((fila + col) % 2 == 0 ? sueloA : sueloB);
-                g2.fillRect(px, py, tile, tile);
-                g2.setColor(grilla);
-                g2.drawRect(px, py, tile, tile);
+                int px = col * tile;
+                int py = fila * tile;
+                gs.setColor((fila + col) % 2 == 0 ? sueloA : sueloB);
+                gs.fillRect(px, py, tile, tile);
+                gs.setColor(grilla);
+                gs.drawRect(px, py, tile, tile);
             }
+        }
+        gs.dispose();
+
+        // 2. Variantes de muros temáticos pre-renderizadas (en Fuego: 8 cuadros de llama animada)
+        if (esc == TipoEscenario.HIELO) {
+            cacheMuros = new BufferedImage[5];
+            for (int seed = 0; seed < 5; seed++) {
+                BufferedImage img = new BufferedImage(tile, tile, BufferedImage.TYPE_INT_ARGB);
+                Graphics2D gm = img.createGraphics();
+                gm.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                renderizarMuroHielo(gm, tile, seed);
+                gm.dispose();
+                cacheMuros[seed] = img;
+            }
+        } else if (esc == TipoEscenario.DESIERTO) {
+            cacheMuros = new BufferedImage[4];
+            for (int seed = 0; seed < 4; seed++) {
+                BufferedImage img = new BufferedImage(tile, tile, BufferedImage.TYPE_INT_ARGB);
+                Graphics2D gm = img.createGraphics();
+                gm.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                renderizarMuroDesierto(gm, tile, seed * 3);
+                gm.dispose();
+                cacheMuros[seed] = img;
+            }
+        } else {
+            cacheMuros = new BufferedImage[8];
+            for (int f = 0; f < 8; f++) {
+                BufferedImage img = new BufferedImage(tile, tile, BufferedImage.TYPE_INT_ARGB);
+                Graphics2D gm = img.createGraphics();
+                gm.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                renderizarMuroFuego(gm, tile, f);
+                gm.dispose();
+                cacheMuros[f] = img;
+            }
+        }
+
+        // 3. Bloque destructible pre-renderizado
+        cacheDestructible = new BufferedImage(tile, tile, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D gd = cacheDestructible.createGraphics();
+        gd.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        renderizarBloqueDestructible(gd, tile, esc);
+        gd.dispose();
+
+        // 4. Buffer reutilizable de niebla de guerra
+        cacheNiebla = new BufferedImage(anchoMapa, altoMapa, BufferedImage.TYPE_INT_ARGB);
+    }
+
+    private void dibujarSueloBase(Graphics2D g2, int cols, int filas, int tile, int ox, int oy, TipoEscenario esc) {
+        if (cacheFondoSuelo != null) {
+            g2.drawImage(cacheFondoSuelo, ox, oy, null);
         }
     }
 
@@ -310,140 +383,144 @@ public class PanelJuego2D extends JPanel {
     }
 
     private void dibujarMuroTematico(Graphics2D g2, int x, int y, int tile, TipoEscenario esc, int fila, int col) {
-        if (esc == TipoEscenario.HIELO) {
-            // Bloque de hielo ultra-translúcido con aristas cortadas y reflejos cristalinos
-            int seed = (fila * 13 + col * 29) % 5;
-            Polygon bloque = new Polygon(
-                    new int[]{x + 3, x + 10 + seed, x + tile - 5, x + tile - 2, x + tile - 3, x + tile - 10, x + 5, x + 2},
-                    new int[]{y + 7, y + 2, y + 3, y + 10, y + tile - 5, y + tile - 2, y + tile - 3, y + tile - 11},
-                    8
-            );
-            g2.setColor(new Color(125, 211, 252, 42));
-            g2.fillPolygon(bloque);
-
-            // Faceta superior cristalina
-            Polygon facetaTop = new Polygon(
-                    new int[]{x + 4, x + 11 + seed, x + tile - 6, x + tile - 10, x + 10},
-                    new int[]{y + 8, y + 3, y + 4, y + 14, y + 15},
-                    5
-            );
-            g2.setColor(new Color(224, 247, 255, 72));
-            g2.fillPolygon(facetaTop);
-
-            // Aristas internas de cristal transparente
-            g2.setColor(new Color(255, 255, 255, 135));
-            g2.drawLine(x + 10, y + 15, x + 6, y + tile - 4);
-            g2.drawLine(x + tile - 10, y + 14, x + tile - 4, y + tile - 6);
-            g2.drawLine(x + 10, y + 15, x + tile - 10, y + 14);
-
-            // Reflejo diagonal blanco
-            Polygon brillo = new Polygon(
-                    new int[]{x + 13, x + 19, x + 11, x + 7},
-                    new int[]{y + 5, y + 5, y + 14, y + 14},
-                    4
-            );
-            g2.setColor(new Color(255, 255, 255, 165));
-            g2.fillPolygon(brillo);
-
-            g2.setColor(new Color(186, 230, 253, 195));
-            g2.setStroke(new BasicStroke(1.3f));
-            g2.drawPolygon(bloque);
-            g2.setStroke(new BasicStroke(1f));
-
-        } else if (esc == TipoEscenario.DESIERTO) {
-            // Muro de arena dorada con ondas de viento y granos
-            g2.setColor(new Color(0, 0, 0, 95));
-            g2.fillRect(x + 2, y + 4, tile, tile);
-
-            g2.setColor(new Color(194, 129, 53));
-            g2.fillRect(x, y, tile, tile);
-
-            Path2D duna = new Path2D.Double();
-            duna.moveTo(x, y + tile * 0.36);
-            duna.quadTo(x + tile * 0.35, y + tile * 0.14, x + tile * 0.70, y + tile * 0.32);
-            duna.quadTo(x + tile * 0.88, y + tile * 0.40, x + tile, y + tile * 0.26);
-            duna.lineTo(x + tile, y);
-            duna.lineTo(x, y);
-            duna.closePath();
-            g2.setColor(new Color(230, 173, 92));
-            g2.fill(duna);
-
-            g2.setColor(new Color(248, 213, 148));
-            g2.fillRect(x + 2, y + 2, tile - 4, Math.max(4, tile / 7));
-
-            g2.setColor(new Color(140, 83, 25));
-            g2.fillRect(x, y + tile - 6, tile, 6);
-
-            int seed = (fila * 19 + col * 37) % 12;
-            g2.setColor(new Color(254, 243, 199));
-            g2.fillRect(x + 6 + seed, y + tile / 2, 2, 2);
-            g2.fillRect(x + tile - 10 - (seed % 7), y + tile - 14, 2, 2);
-
-            g2.setColor(new Color(110, 61, 18));
-            g2.drawRect(x, y, tile - 1, tile - 1);
-
-        } else {
-            // Muro de Fuego Vivo: pedestal oscuro + llamitas animadas danzando
-            g2.setColor(new Color(30, 9, 11));
-            g2.fillRect(x, y, tile, tile);
-            g2.setColor(new Color(59, 16, 18));
-            g2.fillRect(x + 2, y + tile - 11, tile - 4, 9);
-            g2.setColor(new Color(127, 29, 29));
-            g2.drawRect(x + 1, y + tile - 11, tile - 2, 10);
-
-            double phase = fila * 7.0 + col * 11.0;
-            double sway = Math.sin(frameAnimacion * 0.30 + phase) * 3.2;
-            double flicker = Math.cos(frameAnimacion * 0.42 + phase) * 2.2;
-            double cx = x + tile / 2.0;
-            double baseY = y + tile - 7.0;
-
-            // Resplandor cálido
-            g2.setColor(new Color(255, 110, 0, 58));
-            g2.fillOval(x + 2, y + 2, tile - 4, tile - 4);
-
-            // Llama exterior roja
-            Path2D llamaRoja = new Path2D.Double();
-            llamaRoja.moveTo(cx - tile * 0.33, baseY);
-            llamaRoja.quadTo(cx - tile * 0.35, baseY - tile * 0.40, cx + sway, y + 3 + flicker);
-            llamaRoja.quadTo(cx + tile * 0.35, baseY - tile * 0.40, cx + tile * 0.33, baseY);
-            llamaRoja.closePath();
-            g2.setColor(new Color(239, 68, 68));
-            g2.fill(llamaRoja);
-
-            // Llama media naranja
-            Path2D llamaNaranja = new Path2D.Double();
-            llamaNaranja.moveTo(cx - tile * 0.23, baseY);
-            llamaNaranja.quadTo(cx - tile * 0.23, baseY - tile * 0.32, cx + sway * 0.7, y + tile * 0.24 + flicker * 0.7);
-            llamaNaranja.quadTo(cx + tile * 0.23, baseY - tile * 0.32, cx + tile * 0.23, baseY);
-            llamaNaranja.closePath();
-            g2.setColor(new Color(249, 115, 22));
-            g2.fill(llamaNaranja);
-
-            // Núcleo interior amarillo
-            Path2D llamaAmarilla = new Path2D.Double();
-            llamaAmarilla.moveTo(cx - tile * 0.12, baseY);
-            llamaAmarilla.quadTo(cx - tile * 0.12, baseY - tile * 0.20, cx + sway * 0.4, y + tile * 0.44 + flicker * 0.4);
-            llamaAmarilla.quadTo(cx + tile * 0.12, baseY - tile * 0.20, cx + tile * 0.12, baseY);
-            llamaAmarilla.closePath();
-            g2.setColor(new Color(253, 224, 71));
-            g2.fill(llamaAmarilla);
-
-            // Chispita flotante
-            int sparkOffset = (int) ((frameAnimacion + phase * 3) % 10);
-            g2.setColor(new Color(254, 240, 138));
-            g2.fillRect((int) (cx + sway) - 1, (int) (baseY - tile * 0.55 - sparkOffset * 0.6), 2, 2);
+        if (cacheMuros == null || cacheMuros.length == 0) {
+            return;
         }
+        int idx;
+        if (esc == TipoEscenario.HIELO) {
+            idx = Math.abs(fila * 13 + col * 29) % cacheMuros.length;
+        } else if (esc == TipoEscenario.DESIERTO) {
+            idx = Math.abs(fila * 19 + col * 37) % cacheMuros.length;
+        } else {
+            idx = Math.abs((frameAnimacion / 4) + fila * 3 + col * 5) % cacheMuros.length;
+        }
+        g2.drawImage(cacheMuros[idx], x, y, null);
+    }
+
+    private void renderizarMuroHielo(Graphics2D g2, int tile, int seed) {
+        // Bloque de hielo ultra-translúcido con aristas cortadas y reflejos cristalinos
+        Polygon bloque = new Polygon(
+                new int[]{3, 10 + seed, tile - 5, tile - 2, tile - 3, tile - 10, 5, 2},
+                new int[]{7, 2, 3, 10, tile - 5, tile - 2, tile - 3, tile - 11},
+                8
+        );
+        g2.setColor(new Color(125, 211, 252, 42));
+        g2.fillPolygon(bloque);
+
+        Polygon facetaTop = new Polygon(
+                new int[]{4, 11 + seed, tile - 6, tile - 10, 10},
+                new int[]{8, 3, 4, 14, 15},
+                5
+        );
+        g2.setColor(new Color(224, 247, 255, 72));
+        g2.fillPolygon(facetaTop);
+
+        g2.setColor(new Color(255, 255, 255, 135));
+        g2.drawLine(10, 15, 6, tile - 4);
+        g2.drawLine(tile - 10, 14, tile - 4, tile - 6);
+        g2.drawLine(10, 15, tile - 10, 14);
+
+        Polygon brillo = new Polygon(
+                new int[]{13, 19, 11, 7},
+                new int[]{5, 5, 14, 14},
+                4
+        );
+        g2.setColor(new Color(255, 255, 255, 165));
+        g2.fillPolygon(brillo);
+
+        g2.setColor(new Color(186, 230, 253, 195));
+        g2.setStroke(new BasicStroke(1.3f));
+        g2.drawPolygon(bloque);
+        g2.setStroke(new BasicStroke(1f));
+    }
+
+    private void renderizarMuroDesierto(Graphics2D g2, int tile, int seed) {
+        g2.setColor(new Color(194, 129, 53));
+        g2.fillRect(0, 0, tile, tile);
+
+        Path2D duna = new Path2D.Double();
+        duna.moveTo(0, tile * 0.36);
+        duna.quadTo(tile * 0.35, tile * 0.14, tile * 0.70, tile * 0.32);
+        duna.quadTo(tile * 0.88, tile * 0.40, tile, tile * 0.26);
+        duna.lineTo(tile, 0);
+        duna.lineTo(0, 0);
+        duna.closePath();
+        g2.setColor(new Color(230, 173, 92));
+        g2.fill(duna);
+
+        g2.setColor(new Color(248, 213, 148));
+        g2.fillRect(2, 2, tile - 4, Math.max(4, tile / 7));
+
+        g2.setColor(new Color(140, 83, 25));
+        g2.fillRect(0, tile - 6, tile, 6);
+
+        g2.setColor(new Color(254, 243, 199));
+        g2.fillRect(6 + seed, tile / 2, 2, 2);
+        g2.fillRect(tile - 10 - (seed % 7), tile - 14, 2, 2);
+
+        g2.setColor(new Color(110, 61, 18));
+        g2.drawRect(0, 0, tile - 1, tile - 1);
+    }
+
+    private void renderizarMuroFuego(Graphics2D g2, int tile, int frameIdx) {
+        g2.setColor(new Color(30, 9, 11));
+        g2.fillRect(0, 0, tile, tile);
+        g2.setColor(new Color(59, 16, 18));
+        g2.fillRect(2, tile - 11, tile - 4, 9);
+        g2.setColor(new Color(127, 29, 29));
+        g2.drawRect(1, tile - 11, tile - 2, 10);
+
+        double ang = (frameIdx / 8.0) * Math.PI * 2.0;
+        double sway = Math.sin(ang) * 3.0;
+        double flicker = Math.cos(ang * 2.0) * 2.0;
+        double cx = tile / 2.0;
+        double baseY = tile - 7.0;
+
+        g2.setColor(new Color(255, 110, 0, 58));
+        g2.fillOval(2, 2, tile - 4, tile - 4);
+
+        Path2D llamaRoja = new Path2D.Double();
+        llamaRoja.moveTo(cx - tile * 0.33, baseY);
+        llamaRoja.quadTo(cx - tile * 0.35, baseY - tile * 0.40, cx + sway, 3 + flicker);
+        llamaRoja.quadTo(cx + tile * 0.35, baseY - tile * 0.40, cx + tile * 0.33, baseY);
+        llamaRoja.closePath();
+        g2.setColor(new Color(239, 68, 68));
+        g2.fill(llamaRoja);
+
+        Path2D llamaNaranja = new Path2D.Double();
+        llamaNaranja.moveTo(cx - tile * 0.23, baseY);
+        llamaNaranja.quadTo(cx - tile * 0.23, baseY - tile * 0.32, cx + sway * 0.7, tile * 0.24 + flicker * 0.7);
+        llamaNaranja.quadTo(cx + tile * 0.23, baseY - tile * 0.32, cx + tile * 0.23, baseY);
+        llamaNaranja.closePath();
+        g2.setColor(new Color(249, 115, 22));
+        g2.fill(llamaNaranja);
+
+        Path2D llamaAmarilla = new Path2D.Double();
+        llamaAmarilla.moveTo(cx - tile * 0.12, baseY);
+        llamaAmarilla.quadTo(cx - tile * 0.12, baseY - tile * 0.20, cx + sway * 0.4, tile * 0.44 + flicker * 0.4);
+        llamaAmarilla.quadTo(cx + tile * 0.12, baseY - tile * 0.20, cx + tile * 0.12, baseY);
+        llamaAmarilla.closePath();
+        g2.setColor(new Color(253, 224, 71));
+        g2.fill(llamaAmarilla);
+
+        g2.setColor(new Color(254, 240, 138));
+        g2.fillRect((int) (cx + sway) - 1, (int) (baseY - tile * 0.55 - frameIdx * 0.8), 2, 2);
     }
 
     private void dibujarBloqueDestructibleTematico(Graphics2D g2, int x, int y, int tile, TipoEscenario esc) {
+        if (cacheDestructible != null) {
+            g2.drawImage(cacheDestructible, x, y, null);
+        }
+    }
+
+    private void renderizarBloqueDestructible(Graphics2D g2, int tile, TipoEscenario esc) {
         g2.setColor(new Color(0, 0, 0, 105));
-        g2.fillOval(x + 4, y + tile - 8, tile - 8, 7);
+        g2.fillOval(4, tile - 8, tile - 8, 7);
 
         if (esc == TipoEscenario.HIELO) {
-            // Pedacitos / prismas de hielo translúcidos (3 fragmentos cristalinos)
             Polygon izq = new Polygon(
-                    new int[]{x + 5, x + 4, x + 13, x + 19, x + 15},
-                    new int[]{y + tile - 7, y + 17, y + 9, y + 18, y + tile - 6},
+                    new int[]{5, 4, 13, 19, 15},
+                    new int[]{tile - 7, 17, 9, 18, tile - 6},
                     5
             );
             g2.setColor(new Color(56, 189, 248, 82));
@@ -452,8 +529,8 @@ public class PanelJuego2D extends JPanel {
             g2.drawPolygon(izq);
 
             Polygon centro = new Polygon(
-                    new int[]{x + 14, x + 13, x + tile / 2, x + tile - 12, x + tile - 15},
-                    new int[]{y + tile - 6, y + 13, y + 3, y + 12, y + tile - 6},
+                    new int[]{14, 13, tile / 2, tile - 12, tile - 15},
+                    new int[]{tile - 6, 13, 3, 12, tile - 6},
                     5
             );
             g2.setColor(new Color(186, 230, 253, 98));
@@ -462,8 +539,8 @@ public class PanelJuego2D extends JPanel {
             g2.drawPolygon(centro);
 
             Polygon der = new Polygon(
-                    new int[]{x + tile - 15, x + tile - 13, x + tile - 6, x + tile - 4},
-                    new int[]{y + tile - 6, y + 17, y + 14, y + tile - 8},
+                    new int[]{tile - 15, tile - 13, tile - 6, tile - 4},
+                    new int[]{tile - 6, 17, 14, tile - 8},
                     4
             );
             g2.setColor(new Color(125, 211, 252, 88));
@@ -471,43 +548,40 @@ public class PanelJuego2D extends JPanel {
             g2.setColor(new Color(224, 247, 255, 200));
             g2.drawPolygon(der);
 
-            // Destello estrella en la punta + una sola grieta limpia y sutil que indica que se puede romper
             g2.setColor(Color.WHITE);
-            g2.fillRect(x + tile / 2 - 1, y + 2, 2, 5);
-            g2.fillRect(x + tile / 2 - 3, y + 4, 6, 1);
+            g2.fillRect(tile / 2 - 1, 2, 2, 5);
+            g2.fillRect(tile / 2 - 3, 4, 6, 1);
 
             g2.setColor(new Color(253, 224, 71, 220));
             g2.setStroke(new BasicStroke(1.8f));
-            g2.drawLine(x + tile / 2, y + 9, x + tile / 2 - 3, y + tile / 2);
-            g2.drawLine(x + tile / 2 - 3, y + tile / 2, x + tile / 2 + 2, y + tile - 10);
+            g2.drawLine(tile / 2, 9, tile / 2 - 3, tile / 2);
+            g2.drawLine(tile / 2 - 3, tile / 2, tile / 2 + 2, tile - 10);
             g2.setStroke(new BasicStroke(1f));
 
         } else if (esc == TipoEscenario.DESIERTO) {
-            // Caja / bloque de arenisca agrietada destructible
             g2.setColor(new Color(133, 77, 14));
-            g2.fillRect(x + 5, y + 5, tile - 10, tile - 10);
+            g2.fillRect(5, 5, tile - 10, tile - 10);
             g2.setColor(new Color(202, 138, 4));
-            g2.fillRect(x + 7, y + 7, tile - 14, tile - 14);
+            g2.fillRect(7, 7, tile - 14, tile - 14);
             g2.setColor(new Color(66, 32, 6));
             g2.setStroke(new BasicStroke(1.5f));
-            g2.drawRect(x + 5, y + 5, tile - 10, tile - 10);
-            g2.drawLine(x + 7, y + 7, x + tile - 7, y + tile - 7);
-            g2.drawLine(x + tile - 7, y + 7, x + 7, y + tile - 7);
+            g2.drawRect(5, 5, tile - 10, tile - 10);
+            g2.drawLine(7, 7, tile - 7, tile - 7);
+            g2.drawLine(tile - 7, 7, 7, tile - 7);
             g2.setStroke(new BasicStroke(1f));
         } else {
-            // Roca volcánica resquebrajada destructible
             Polygon roca = new Polygon(
-                    new int[]{x + 6, x + 5, x + 17, x + tile - 5, x + tile - 5},
-                    new int[]{y + tile - 6, y + 12, y + 5, y + 11, y + tile - 7},
+                    new int[]{6, 5, 17, tile - 5, tile - 5},
+                    new int[]{tile - 6, 12, 5, 11, tile - 7},
                     5
             );
             g2.setColor(new Color(69, 26, 26));
             g2.fillPolygon(roca);
             g2.setColor(new Color(251, 146, 60));
             g2.setStroke(new BasicStroke(1.8f));
-            g2.drawLine(x + 11, y + 12, x + tile / 2, y + tile / 2 + 2);
-            g2.drawLine(x + tile / 2, y + tile / 2 + 2, x + tile - 10, y + 15);
-            g2.drawLine(x + tile / 2, y + tile / 2 + 2, x + tile / 2 - 2, y + tile - 8);
+            g2.drawLine(11, 12, tile / 2, tile / 2 + 2);
+            g2.drawLine(tile / 2, tile / 2 + 2, tile - 10, 15);
+            g2.drawLine(tile / 2, tile / 2 + 2, tile / 2 - 2, tile - 8);
             g2.setStroke(new BasicStroke(1f));
         }
     }
@@ -897,37 +971,43 @@ public class PanelJuego2D extends JPanel {
     private void dibujarNieblaDeGuerra(Graphics2D g2, int cols, int filas, int tile, int ox, int oy,
                                        Point posNucleo, TipoEscenario esc) {
         EstadoJuegoDTO.JugadorDTO mio = buscarJugador(miJugadorId);
-        if (mio == null || !estadoActual.enCurso) {
+        if (mio == null || !estadoActual.enCurso || cacheNiebla == null) {
             return;
         }
 
         int anchoMapa = cols * tile;
         int altoMapa = filas * tile;
-        Area niebla = new Area(new Rectangle2D.Double(ox, oy, anchoMapa, altoMapa));
+        Graphics2D fg = cacheNiebla.createGraphics();
+        fg.setComposite(AlphaComposite.Src);
+        fg.setColor(new Color(4, 7, 14, esc.getOpacidadNiebla()));
+        fg.fillRect(0, 0, anchoMapa, altoMapa);
 
-        double vision = tile * 5.8;
-        double mx = ox + (getRenderX(mio) + 0.5) * tile;
-        double my = oy + (getRenderY(mio) + 0.5) * tile;
-        niebla.subtract(new Area(new Ellipse2D.Double(mx - vision, my - vision, vision * 2, vision * 2)));
+        // Recortes rápidos con AlphaComposite.Clear (mucho más veloz que Area.subtract por frame)
+        fg.setComposite(AlphaComposite.Clear);
+
+        int vision = (int) Math.round(tile * 5.8);
+        int mx = (int) Math.round((getRenderX(mio) + 0.5) * tile);
+        int my = (int) Math.round((getRenderY(mio) + 0.5) * tile);
+        fg.fillOval(mx - vision, my - vision, vision * 2, vision * 2);
 
         if (posNucleo != null) {
-            double nx = ox + (posNucleo.x + 0.5) * tile;
-            double ny = oy + (posNucleo.y + 0.5) * tile;
-            double radioNucleo = tile * 2.8;
-            niebla.subtract(new Area(new Ellipse2D.Double(nx - radioNucleo, ny - radioNucleo, radioNucleo * 2, radioNucleo * 2)));
+            int nx = (int) Math.round((posNucleo.x + 0.5) * tile);
+            int ny = (int) Math.round((posNucleo.y + 0.5) * tile);
+            int radioNucleo = (int) Math.round(tile * 2.8);
+            fg.fillOval(nx - radioNucleo, ny - radioNucleo, radioNucleo * 2, radioNucleo * 2);
         }
 
         for (EstadoJuegoDTO.JugadorDTO j : estadoActual.jugadores) {
             if (j.vivo && !j.camuflajeActivo && j.nivelResplandor > 0.0) {
-                double rx = ox + (getRenderX(j) + 0.5) * tile;
-                double ry = oy + (getRenderY(j) + 0.5) * tile;
-                double radioBrillo = tile * (1.5 + j.nivelResplandor * 0.35);
-                niebla.subtract(new Area(new Ellipse2D.Double(rx - radioBrillo, ry - radioBrillo, radioBrillo * 2, radioBrillo * 2)));
+                int rx = (int) Math.round((getRenderX(j) + 0.5) * tile);
+                int ry = (int) Math.round((getRenderY(j) + 0.5) * tile);
+                int radioBrillo = (int) Math.round(tile * (1.5 + j.nivelResplandor * 0.35));
+                fg.fillOval(rx - radioBrillo, ry - radioBrillo, radioBrillo * 2, radioBrillo * 2);
             }
         }
+        fg.dispose();
 
-        g2.setColor(new Color(4, 7, 14, esc.getOpacidadNiebla()));
-        g2.fill(niebla);
+        g2.drawImage(cacheNiebla, ox, oy, null);
     }
 
     private void dibujarEtiquetasSobreNiebla(Graphics2D g2, int tile, int ox, int oy) {

@@ -5,8 +5,10 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import modelo.entidades.Direccion;
 import modelo.fabrica.TipoHeroe;
 import modelo.mapa.TipoEscenario;
@@ -33,12 +35,12 @@ public class ControladorJuego implements ObservadorRed {
     }
 
     private final VistaListener vistaListener;
-    private ClienteRed clienteRed;
+    private volatile ClienteRed clienteRed;
     private ServidorJuego servidorEmbebido;
     private boolean esHost;
 
     private final Set<Integer> teclasPresionadas;
-    private final Timer temporizadorInput;
+    private final ScheduledExecutorService temporizadorInput;
     private volatile boolean partidaEnCurso;
     private volatile Direccion ultimaDireccionTecla;
 
@@ -48,9 +50,14 @@ public class ControladorJuego implements ObservadorRed {
         this.partidaEnCurso = false;
         this.esHost = false;
 
-        // 30 ms (~33 Hz), sincronizado con el servidor a 30 TPS para movimiento fluido
-        this.temporizadorInput = new Timer(30, e -> enviarInputContinuo());
-        this.temporizadorInput.start();
+        // Hilo dedicado a 30 ms (~33 Hz), independiente del hilo gráfico (EDT) para que el movimiento
+        // nunca se frene sin importar el escenario ni el renderizado.
+        this.temporizadorInput = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "CrystalHeist-InputLoop");
+            t.setDaemon(true);
+            return t;
+        });
+        this.temporizadorInput.scheduleAtFixedRate(this::enviarInputContinuo, 30, 30, TimeUnit.MILLISECONDS);
     }
 
     /**
@@ -145,16 +152,17 @@ public class ControladorJuego implements ObservadorRed {
     }
 
     private void enviarInputContinuo() {
-        if (!partidaEnCurso || clienteRed == null || !clienteRed.isConectado()) {
+        ClienteRed red = this.clienteRed;
+        if (!partidaEnCurso || red == null || !red.isConectado()) {
             return;
         }
 
         Direccion dir = resolverDireccionTeclado();
         if (dir != null) {
-            clienteRed.enviarMovimiento(dir);
+            red.enviarMovimiento(dir);
         }
         if (teclasPresionadas.contains(KeyEvent.VK_SPACE) || teclasPresionadas.contains(KeyEvent.VK_J)) {
-            clienteRed.enviarDisparo();
+            red.enviarDisparo();
         }
     }
 
@@ -223,7 +231,7 @@ public class ControladorJuego implements ObservadorRed {
     }
 
     public void cerrarRecursos() {
-        temporizadorInput.stop();
+        temporizadorInput.shutdownNow();
         desconectarTodo();
     }
 
