@@ -42,6 +42,10 @@ public class EstadoJuegoDTO {
         public String direccion;
         public String estado;
         public int idObjetivo;
+        public int hp;
+        public int hpMax;
+        public boolean vivo;
+        public double tiempoRespawn;
     }
 
     public static class ProyectilDTO {
@@ -162,7 +166,11 @@ public class EstadoJuegoDTO {
                     .append(String.format(Locale.US, "%.3f", g.y)).append(',')
                     .append(limpiarTexto(g.direccion)).append(',')
                     .append(limpiarTexto(g.estado)).append(',')
-                    .append(g.idObjetivo);
+                    .append(g.idObjetivo).append(',')
+                    .append(g.hp).append(',')
+                    .append(g.hpMax).append(',')
+                    .append(g.vivo ? 1 : 0).append(',')
+                    .append(String.format(Locale.US, "%.2f", g.tiempoRespawn));
         }
         sb.append('|');
 
@@ -268,7 +276,7 @@ public class EstadoJuegoDTO {
         if (!partes[19].isEmpty()) {
             for (String item : partes[19].split(";")) {
                 String[] f = item.split(",", -1);
-                if (f.length >= 6) {
+                if (f.length >= 10) {
                     GuardiaDTO g = new GuardiaDTO();
                     g.id = Integer.parseInt(f[0]);
                     g.x = Double.parseDouble(f[1]);
@@ -276,6 +284,10 @@ public class EstadoJuegoDTO {
                     g.direccion = f[3];
                     g.estado = f[4];
                     g.idObjetivo = Integer.parseInt(f[5]);
+                    g.hp = Integer.parseInt(f[6]);
+                    g.hpMax = Integer.parseInt(f[7]);
+                    g.vivo = "1".equals(f[8]);
+                    g.tiempoRespawn = Double.parseDouble(f[9]);
                     dto.guardias.add(g);
                 }
             }

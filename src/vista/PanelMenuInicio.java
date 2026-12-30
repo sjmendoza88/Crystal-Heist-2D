@@ -30,17 +30,17 @@ import modelo.modos.TipoModoJuego;
 import red.protocolo.Protocolo;
 
 /**
- * Pantalla inicial estilo TRON de Crystal Heist 2D.
- * Incluye presentación animada en vivo del personaje Pixel-Art seleccionado
- * (Daft Gold, Daft Silver o Sam Flynn), selector de escenario por dificultad
- * (Hielo / Desierto / Fuego), selector de modo y conexión Cliente-Servidor.
+ * Pantalla 1 de Crystal Heist 2D — Menú de configuración estilo Arcade Neón Retro.
+ * Conserva toda la información (visor animado de héroe, stats, escenarios por dificultad,
+ * modalidad y red TCP) con título centrado START NEW GAME y cielo estrellado pixel-art.
  */
-public class PanelMenuInicio extends JPanel {
+public class PanelMenuInicio extends FondoArcadeNeon {
 
     public interface AccionesMenu {
         void onCrearSala(int puerto, TipoModoJuego modo, TipoEscenario escenario,
                          String nombre, TipoHeroe heroe, String colorHex);
         void onUnirseSala(String host, int puerto, String nombre, TipoHeroe heroe, String colorHex);
+        void onVerInstrucciones();
     }
 
     private static final String[][] COLORES_DISPONIBLES = {
@@ -75,37 +75,36 @@ public class PanelMenuInicio extends JPanel {
     private final JProgressBar barCd;
 
     public PanelMenuInicio(AccionesMenu acciones) {
-        setLayout(new BorderLayout(0, 14));
-        setBackground(new Color(7, 11, 20));
-        setBorder(BorderFactory.createEmptyBorder(20, 32, 18, 32));
+        super(new BorderLayout(0, 14));
+        setBorder(BorderFactory.createEmptyBorder(18, 32, 16, 32));
 
-        // --- ENCABEZADO TRON ---
-        JPanel header = new JPanel(new GridLayout(2, 1, 0, 3));
+        // --- ENCABEZADO ARCADE CENTRADO: ÚNICAMENTE "START NEW GAME" ---
+        JPanel header = new JPanel(new GridLayout(2, 1, 0, 2));
         header.setOpaque(false);
 
-        JLabel titulo = new JLabel("CRYSTAL HEIST 2D  //  LA RED", SwingConstants.CENTER);
-        titulo.setFont(new Font("Monospaced", Font.BOLD, 30));
-        titulo.setForeground(EstilosUI.CIAN_CRISTAL);
+        JLabel titulo = new JLabel("START NEW GAME", SwingConstants.CENTER);
+        titulo.setFont(new Font("Monospaced", Font.BOLD, 34));
+        titulo.setForeground(Color.WHITE);
 
-        JLabel subtitulo = new JLabel("Multijugador Cliente-Servidor • 3 Escenarios por Dificultad • POO, SOLID y Patrones de Diseño", SwingConstants.CENTER);
-        subtitulo.setFont(EstilosUI.FUENTE_NORMAL);
-        subtitulo.setForeground(EstilosUI.TEXTO_SECUNDARIO);
+        JLabel subtitulo = new JLabel("SELECCIONA TU HÉROE, ESCENARIO Y CONECTA A LA RED", SwingConstants.CENTER);
+        subtitulo.setFont(new Font("Monospaced", Font.BOLD, 12));
+        subtitulo.setForeground(CIAN_NEON);
 
         header.add(titulo);
         header.add(subtitulo);
         add(header, BorderLayout.NORTH);
 
-        // --- CONTENIDO CENTRAL (DOS TARJETAS) ---
+        // --- CONTENIDO CENTRAL (DOS TARJETAS NEÓN) ---
         JPanel centro = new JPanel(new GridLayout(1, 2, 18, 0));
         centro.setOpaque(false);
 
-        // TARJETA IZQUIERDA: Presentación de Personajes + Personalización
-        JPanel tarjetaJugador = crearTarjeta("1. Presentación de Héroes y Personalización");
+        // TARJETA IZQUIERDA: Presentación de Héroes + Personalización
+        JPanel tarjetaJugador = crearTarjetaArcade("1. PRESENTACIÓN DE HÉROES Y PERFIL");
 
         JPanel panelPresentacion = new JPanel(new BorderLayout(12, 0));
-        panelPresentacion.setBackground(new Color(5, 9, 18));
+        panelPresentacion.setBackground(AZUL_CAMPO);
         panelPresentacion.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(0, 229, 255, 90), 1),
+                BorderFactory.createLineBorder(new Color(0, 240, 255, 130), 1),
                 BorderFactory.createEmptyBorder(10, 12, 10, 12)
         ));
 
@@ -114,21 +113,21 @@ public class PanelMenuInicio extends JPanel {
 
         JPanel infoHeroe = new JPanel(new GridLayout(6, 1, 0, 3));
         infoHeroe.setOpaque(false);
-        lblNombreHeroe = new JLabel("DAFT GOLD — Tirador");
+        lblNombreHeroe = new JLabel("DAFT GOLD — TIRADOR");
         lblNombreHeroe.setFont(new Font("Monospaced", Font.BOLD, 15));
         lblNombreHeroe.setForeground(EstilosUI.ORO_NUCLEO);
 
         lblPoderHeroe = new JLabel();
         lblPoderHeroe.setFont(EstilosUI.FUENTE_PEQUENA);
-        lblPoderHeroe.setForeground(EstilosUI.CIAN_CRISTAL);
+        lblPoderHeroe.setForeground(CIAN_NEON);
 
         barHp = crearBarraStat(EstilosUI.VERDE_SALUD);
-        barVel = crearBarraStat(EstilosUI.CIAN_CRISTAL);
+        barVel = crearBarraStat(CIAN_NEON);
         barCd = crearBarraStat(EstilosUI.ORO_NUCLEO);
 
         lblFraseHeroe = new JLabel();
         lblFraseHeroe.setFont(new Font("SansSerif", Font.ITALIC, 11));
-        lblFraseHeroe.setForeground(EstilosUI.TEXTO_SECUNDARIO);
+        lblFraseHeroe.setForeground(new Color(186, 230, 253));
 
         infoHeroe.add(lblNombreHeroe);
         infoHeroe.add(lblPoderHeroe);
@@ -204,8 +203,8 @@ public class PanelMenuInicio extends JPanel {
         tarjetaJugador.add(cuerpoIzq, BorderLayout.CENTER);
         centro.add(tarjetaJugador);
 
-        // TARJETA DERECHA: Escenarios por Dificultad, Red y Controles
-        JPanel tarjetaRed = crearTarjeta("2. Escenario (Dificultad), Modalidad y Red TCP");
+        // TARJETA DERECHA: Escenarios por Dificultad, Red y Recordatorio
+        JPanel tarjetaRed = crearTarjetaArcade("2. ESCENARIO (DIFICULTAD), MODALIDAD Y RED TCP");
         JPanel formRed = new JPanel(new GridBagLayout());
         formRed.setOpaque(false);
         GridBagConstraints gbcR = new GridBagConstraints();
@@ -222,7 +221,7 @@ public class PanelMenuInicio extends JPanel {
 
         lblInfoEscenario = new JLabel();
         lblInfoEscenario.setFont(EstilosUI.FUENTE_PEQUENA);
-        lblInfoEscenario.setForeground(EstilosUI.CIAN_CRISTAL);
+        lblInfoEscenario.setForeground(new Color(186, 230, 253));
         cmbEscenario.addActionListener(e -> actualizarInfoEscenario());
 
         cmbModo = new JComboBox<>(new String[]{
@@ -235,7 +234,7 @@ public class PanelMenuInicio extends JPanel {
         txtPuerto = crearCampoTexto(String.valueOf(Protocolo.PUERTO_DEFECTO));
 
         int filaR = 0;
-        agregarFilaFormulario(formRed, gbcR, filaR++, "Escenario (Host):", cmbEscenario);
+        agregarFilaFormulario(formRed, gbcR, filaR++, "Escenario:", cmbEscenario);
 
         gbcR.gridx = 0;
         gbcR.gridy = filaR++;
@@ -247,18 +246,21 @@ public class PanelMenuInicio extends JPanel {
         agregarFilaFormulario(formRed, gbcR, filaR++, "Puerto TCP:", txtPuerto);
 
         JPanel guiaControles = new JPanel(new GridLayout(5, 1, 2, 2));
-        guiaControles.setBackground(new Color(5, 9, 18));
-        guiaControles.setBorder(EstilosUI.crearBordeTarjeta());
-        guiaControles.add(crearEtiquetaGuia("CONTROLES EN LA RED:", EstilosUI.ORO_NUCLEO, true));
-        guiaControles.add(crearEtiquetaGuia("• Desplazamiento: W A S D  o  Flechas", EstilosUI.TEXTO_PRINCIPAL, false));
-        guiaControles.add(crearEtiquetaGuia("• Disparo Primario: ESPACIO  o  J", EstilosUI.TEXTO_PRINCIPAL, false));
-        guiaControles.add(crearEtiquetaGuia("• Poder Especial TRON: E  o  SHIFT", EstilosUI.TEXTO_PRINCIPAL, false));
-        guiaControles.add(crearEtiquetaGuia("• Iniciar partida al instante: F2 (sin esperar a los 3)", EstilosUI.TEXTO_SECUNDARIO, false));
+        guiaControles.setBackground(AZUL_CAMPO);
+        guiaControles.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(0, 240, 255, 110), 1),
+                BorderFactory.createEmptyBorder(8, 12, 8, 12)
+        ));
+        guiaControles.add(crearEtiquetaGuia("CONTROLES Y COMBATE EN LA RED:", CORAL_ARCADE, true));
+        guiaControles.add(crearEtiquetaGuia("• Mover: W A S D / Flechas  |  Poder: E / SHIFT", Color.WHITE, false));
+        guiaControles.add(crearEtiquetaGuia("• ESPACIO / J: rompe bloques y elimina a Rinzler", Color.WHITE, false));
+        guiaControles.add(crearEtiquetaGuia("• Portal P1/P2/P3 = ZONA SEGURA contra Rinzler", EstilosUI.VERDE_SALUD, false));
+        guiaControles.add(crearEtiquetaGuia("• F2 inicia la sala al instante (1 a 3 jugadores)", new Color(186, 230, 253), false));
 
         gbcR.gridx = 0;
         gbcR.gridy = filaR++;
         gbcR.gridwidth = 2;
-        gbcR.insets = new Insets(12, 4, 4, 4);
+        gbcR.insets = new Insets(10, 4, 4, 4);
         formRed.add(guiaControles, gbcR);
 
         tarjetaRed.add(formRed, BorderLayout.CENTER);
@@ -266,19 +268,37 @@ public class PanelMenuInicio extends JPanel {
 
         add(centro, BorderLayout.CENTER);
 
-        // --- PIE CON BOTONES DE ACCIÓN ---
+        // --- PIE CON BOTONES ARCADE ---
         JPanel pie = new JPanel(new BorderLayout(0, 8));
         pie.setOpaque(false);
 
-        JPanel panelBotones = new JPanel(new FlowLayout(FlowLayout.CENTER, 18, 0));
+        JPanel panelBotones = new JPanel(new FlowLayout(FlowLayout.CENTER, 16, 0));
         panelBotones.setOpaque(false);
 
-        lblEstado = new JLabel("Tip: Puedes abrir esta aplicación varias veces en tu PC para probar 3 jugadores en 127.0.0.1", SwingConstants.CENTER);
-        lblEstado.setFont(EstilosUI.FUENTE_PEQUENA);
-        lblEstado.setForeground(EstilosUI.TEXTO_SECUNDARIO);
+        lblEstado = new JLabel("Tip: Abre varias instancias en 127.0.0.1 para probar 3 jugadores simultáneos", SwingConstants.CENTER);
+        lblEstado.setFont(new Font("Monospaced", Font.PLAIN, 11));
+        lblEstado.setForeground(new Color(186, 230, 253));
 
-        JButton btnCrearSala = EstilosUI.crearBoton("Crear Sala (Host + Jugar)", EstilosUI.VERDE_SALUD, Color.BLACK);
-        JButton btnUnirse = EstilosUI.crearBoton("Unirse a Sala Existente", EstilosUI.CIAN_CRISTAL, Color.BLACK);
+        JButton btnCrearSala = EstilosUI.crearBoton("▶  CREAR SALA (HOST + PLAY)", CORAL_ARCADE, new Color(8, 18, 53));
+        btnCrearSala.setFont(new Font("Monospaced", Font.BOLD, 14));
+        btnCrearSala.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Color.WHITE, 2),
+                BorderFactory.createEmptyBorder(9, 20, 9, 20)
+        ));
+
+        JButton btnUnirse = EstilosUI.crearBoton("⚡  UNIRSE A SALA EXISTENTE", CIAN_NEON, new Color(4, 18, 74));
+        btnUnirse.setFont(new Font("Monospaced", Font.BOLD, 14));
+        btnUnirse.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Color.WHITE, 2),
+                BorderFactory.createEmptyBorder(9, 20, 9, 20)
+        ));
+
+        JButton btnInstrucciones = EstilosUI.crearBoton("?  INSTRUCCIONES", AZUL_CAMPO, CIAN_NEON);
+        btnInstrucciones.setFont(new Font("Monospaced", Font.BOLD, 12));
+        btnInstrucciones.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(CIAN_NEON, 1),
+                BorderFactory.createEmptyBorder(9, 14, 9, 14)
+        ));
 
         btnCrearSala.addActionListener(e -> {
             Integer puerto = parsearPuerto();
@@ -286,7 +306,7 @@ public class PanelMenuInicio extends JPanel {
                 return;
             }
             lblEstado.setText("Iniciando servidor en " + obtenerEscenarioSeleccionado().getNombreMostrar() + "...");
-            lblEstado.setForeground(EstilosUI.CIAN_CRISTAL);
+            lblEstado.setForeground(CIAN_NEON);
             acciones.onCrearSala(
                     puerto,
                     obtenerModoSeleccionado(),
@@ -307,7 +327,7 @@ public class PanelMenuInicio extends JPanel {
                 host = "127.0.0.1";
             }
             lblEstado.setText("Conectando a " + host + ":" + puerto + "...");
-            lblEstado.setForeground(EstilosUI.CIAN_CRISTAL);
+            lblEstado.setForeground(CIAN_NEON);
             acciones.onUnirseSala(
                     host,
                     puerto,
@@ -317,8 +337,11 @@ public class PanelMenuInicio extends JPanel {
             );
         });
 
+        btnInstrucciones.addActionListener(e -> acciones.onVerInstrucciones());
+
         panelBotones.add(btnCrearSala);
         panelBotones.add(btnUnirse);
+        panelBotones.add(btnInstrucciones);
 
         pie.add(panelBotones, BorderLayout.CENTER);
         pie.add(lblEstado, BorderLayout.SOUTH);
@@ -328,26 +351,24 @@ public class PanelMenuInicio extends JPanel {
         actualizarInfoEscenario();
     }
 
-    private JPanel crearTarjeta(String tituloTexto) {
-        JPanel tarjeta = new JPanel(new BorderLayout(0, 10));
-        tarjeta.setBackground(EstilosUI.PANEL_SUPERFICIE);
-        tarjeta.setBorder(EstilosUI.crearBordeTarjeta());
-
+    private JPanel crearTarjetaArcade(String tituloTexto) {
+        JPanel tarjeta = crearTarjetaNeon(new BorderLayout(0, 10), 10, 12);
         JLabel lbl = new JLabel(tituloTexto);
-        lbl.setFont(EstilosUI.FUENTE_SUBTITULO);
-        lbl.setForeground(EstilosUI.ORO_NUCLEO);
+        lbl.setFont(new Font("Monospaced", Font.BOLD, 14));
+        lbl.setForeground(CIAN_NEON);
+        lbl.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(0, 240, 255, 75)));
         tarjeta.add(lbl, BorderLayout.NORTH);
         return tarjeta;
     }
 
     private JTextField crearCampoTexto(String valorInicial) {
         JTextField campo = new JTextField(valorInicial);
-        campo.setFont(EstilosUI.FUENTE_NORMAL);
-        campo.setBackground(EstilosUI.FONDO_OSCURO);
-        campo.setForeground(EstilosUI.TEXTO_PRINCIPAL);
-        campo.setCaretColor(EstilosUI.CIAN_CRISTAL);
+        campo.setFont(new Font("Monospaced", Font.BOLD, 13));
+        campo.setBackground(AZUL_CAMPO);
+        campo.setForeground(Color.WHITE);
+        campo.setCaretColor(CIAN_NEON);
         campo.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(EstilosUI.PANEL_BORDE, 1),
+                BorderFactory.createLineBorder(new Color(0, 240, 255, 130), 1),
                 BorderFactory.createEmptyBorder(6, 8, 6, 8)
         ));
         return campo;
@@ -356,8 +377,8 @@ public class PanelMenuInicio extends JPanel {
     private JRadioButton crearRadioHeroe(String texto, boolean seleccionado) {
         JRadioButton rb = new JRadioButton(texto, seleccionado);
         rb.setOpaque(false);
-        rb.setForeground(EstilosUI.TEXTO_PRINCIPAL);
-        rb.setFont(EstilosUI.FUENTE_NORMAL);
+        rb.setForeground(Color.WHITE);
+        rb.setFont(new Font("Monospaced", Font.BOLD, 12));
         rb.setFocusPainted(false);
         return rb;
     }
@@ -366,7 +387,7 @@ public class PanelMenuInicio extends JPanel {
         JProgressBar b = new JProgressBar(0, 100);
         b.setStringPainted(true);
         b.setForeground(color);
-        b.setBackground(EstilosUI.PANEL_SUPERFICIE);
+        b.setBackground(new Color(10, 22, 62));
         b.setFont(new Font("Monospaced", Font.BOLD, 10));
         return b;
     }
@@ -374,7 +395,7 @@ public class PanelMenuInicio extends JPanel {
     private JLabel crearEtiquetaGuia(String texto, Color color, boolean negrita) {
         JLabel lbl = new JLabel(texto);
         lbl.setForeground(color);
-        lbl.setFont(negrita ? EstilosUI.FUENTE_NEGRITA : EstilosUI.FUENTE_PEQUENA);
+        lbl.setFont(negrita ? new Font("Monospaced", Font.BOLD, 11) : new Font("Monospaced", Font.PLAIN, 11));
         return lbl;
     }
 
@@ -384,8 +405,8 @@ public class PanelMenuInicio extends JPanel {
         gbc.gridy = fila;
         gbc.weightx = 0.34;
         JLabel lbl = new JLabel(etiqueta);
-        lbl.setForeground(EstilosUI.TEXTO_PRINCIPAL);
-        lbl.setFont(EstilosUI.FUENTE_NORMAL);
+        lbl.setForeground(Color.WHITE);
+        lbl.setFont(new Font("Monospaced", Font.BOLD, 12));
         panel.add(lbl, gbc);
 
         gbc.gridx = 1;
@@ -397,7 +418,7 @@ public class PanelMenuInicio extends JPanel {
         TipoHeroe h = obtenerHeroeSeleccionado();
         visorHeroe.setHeroe(h);
         lblNombreHeroe.setText(h.getNombreMostrar().toUpperCase());
-        lblNombreHeroe.setForeground(EstilosUI.parsearColorHex(h.getColorTemaHex(), EstilosUI.CIAN_CRISTAL));
+        lblNombreHeroe.setForeground(EstilosUI.parsearColorHex(h.getColorTemaHex(), CIAN_NEON));
         lblPoderHeroe.setText("Poder: " + h.getNombrePoder());
         lblFraseHeroe.setText("<html>" + h.getFraseEntrada() + "</html>");
 
@@ -412,7 +433,7 @@ public class PanelMenuInicio extends JPanel {
     private void actualizarInfoEscenario() {
         TipoEscenario esc = obtenerEscenarioSeleccionado();
         lblInfoEscenario.setText("<html><b>" + esc.getEtiquetaDificultad() + ":</b> " + esc.getDescripcion()
-                + " (" + esc.getCantidadGuardias() + " Guardias Rinzler • " + esc.getDanioGuardias() + " HP daño)</html>");
+                + " (" + esc.getCantidadGuardias() + " Rinzler • " + esc.getHpGuardias() + " HP • " + esc.getDanioGuardias() + " daño)</html>");
     }
 
     private TipoHeroe obtenerHeroeSeleccionado() {
@@ -467,28 +488,27 @@ public class PanelMenuInicio extends JPanel {
 
     public void mostrarMensajeError(String mensaje) {
         lblEstado.setText(mensaje);
-        lblEstado.setForeground(EstilosUI.ROJO_ALERTA);
+        lblEstado.setForeground(CORAL_ARCADE);
     }
 
     public void mostrarMensajeInfo(String mensaje) {
         lblEstado.setText(mensaje);
-        lblEstado.setForeground(EstilosUI.TEXTO_SECUNDARIO);
+        lblEstado.setForeground(new Color(186, 230, 253));
     }
 
-    /**
-     * Mini lienzo holográfico que anima el sprite Pixel-Art del héroe seleccionado en el menú.
-     */
     private static class PanelVisorHeroe extends JPanel {
         private TipoHeroe heroe = TipoHeroe.TIRADOR;
         private int tick = 0;
 
         PanelVisorHeroe() {
-            setPreferredSize(new Dimension(118, 132));
-            setBackground(new Color(4, 8, 18));
-            setBorder(BorderFactory.createLineBorder(new Color(0, 229, 255, 70), 1));
+            setPreferredSize(new Dimension(112, 128));
+            setBackground(new Color(3, 10, 36));
+            setBorder(BorderFactory.createLineBorder(new Color(0, 240, 255, 110), 1));
             new Timer(60, e -> {
-                tick++;
-                repaint();
+                if (isShowing()) {
+                    tick++;
+                    repaint();
+                }
             }).start();
         }
 
@@ -503,9 +523,8 @@ public class PanelMenuInicio extends JPanel {
             Graphics2D g2 = (Graphics2D) g.create();
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
-            Color tema = EstilosUI.parsearColorHex(heroe.getColorTemaHex(), EstilosUI.CIAN_CRISTAL);
-            // Grilla TRON de fondo
-            g2.setColor(new Color(tema.getRed(), tema.getGreen(), tema.getBlue(), 28));
+            Color tema = EstilosUI.parsearColorHex(heroe.getColorTemaHex(), CIAN_NEON);
+            g2.setColor(new Color(tema.getRed(), tema.getGreen(), tema.getBlue(), 34));
             for (int x = 0; x < getWidth(); x += 16) {
                 g2.drawLine(x, 0, x, getHeight());
             }
@@ -513,16 +532,15 @@ public class PanelMenuInicio extends JPanel {
                 g2.drawLine(0, y, getWidth(), y);
             }
 
-            // Plataforma holográfica
             int cx = getWidth() / 2;
-            int base = getHeight() - 22;
-            g2.setColor(new Color(tema.getRed(), tema.getGreen(), tema.getBlue(), 160));
-            g2.drawOval(cx - 38, base - 8, 76, 16);
-            g2.drawOval(cx - 24, base - 5, 48, 10);
+            int base = getHeight() - 20;
+            g2.setColor(new Color(tema.getRed(), tema.getGreen(), tema.getBlue(), 170));
+            g2.drawOval(cx - 36, base - 7, 72, 14);
+            g2.drawOval(cx - 22, base - 4, 44, 8);
 
             int bob = (int) Math.round(Math.sin(tick * 0.25) * 3.0);
             BufferedImage sp = SpritesPixelArt.getSpriteHeroe(heroe);
-            SpritesPixelArt.dibujarCentrado(g2, sp, cx, getHeight() / 2 - 8 + bob, 82);
+            SpritesPixelArt.dibujarCentrado(g2, sp, cx, getHeight() / 2 - 8 + bob, 80);
             g2.dispose();
         }
     }

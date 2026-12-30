@@ -24,17 +24,20 @@ import red.protocolo.EstadoJuegoDTO;
  */
 public class VentanaPrincipal extends JFrame implements ControladorJuego.VistaListener {
 
+    private static final String CARD_BIENVENIDA = "BIENVENIDA";
     private static final String CARD_MENU = "MENU";
     private static final String CARD_JUEGO = "JUEGO";
 
     private final CardLayout cardLayout;
     private final JPanel contenedorPrincipal;
+    private final PanelBienvenida panelBienvenida;
     private final PanelMenuInicio panelMenu;
     private final PanelBarraSuperiorHUD panelBarraSuperior;
     private final PanelJuego2D panelJuego2D;
     private final PanelHUD panelHUD;
     private final ControladorJuego controlador;
 
+    private boolean enPantallaBienvenida = true;
     private boolean enPantallaJuego = false;
     private boolean desconexionVoluntaria = false;
 
@@ -48,6 +51,8 @@ public class VentanaPrincipal extends JFrame implements ControladorJuego.VistaLi
         this.contenedorPrincipal = new JPanel(cardLayout);
         this.contenedorPrincipal.setBackground(EstilosUI.FONDO_OSCURO);
 
+        this.panelBienvenida = new PanelBienvenida(this::mostrarMenuPrincipal);
+
         this.panelMenu = new PanelMenuInicio(new PanelMenuInicio.AccionesMenu() {
             @Override
             public void onCrearSala(int puerto, TipoModoJuego modo, TipoEscenario escenario,
@@ -60,6 +65,13 @@ public class VentanaPrincipal extends JFrame implements ControladorJuego.VistaLi
             public void onUnirseSala(String host, int puerto, String nombre, TipoHeroe heroe, String colorHex) {
                 desconexionVoluntaria = false;
                 controlador.unirseASala(host, puerto, nombre, heroe, colorHex);
+            }
+
+            @Override
+            public void onVerInstrucciones() {
+                enPantallaBienvenida = true;
+                enPantallaJuego = false;
+                cardLayout.show(contenedorPrincipal, CARD_BIENVENIDA);
             }
         });
 
@@ -90,9 +102,11 @@ public class VentanaPrincipal extends JFrame implements ControladorJuego.VistaLi
         panelPartida.add(panelJuego2D, BorderLayout.CENTER);
         panelPartida.add(panelHUD, BorderLayout.EAST);
 
+        contenedorPrincipal.add(panelBienvenida, CARD_BIENVENIDA);
         contenedorPrincipal.add(panelMenu, CARD_MENU);
         contenedorPrincipal.add(panelPartida, CARD_JUEGO);
         setContentPane(contenedorPrincipal);
+        cardLayout.show(contenedorPrincipal, CARD_BIENVENIDA);
 
         configurarTecladoGlobal();
         addWindowListener(new WindowAdapter() {
@@ -120,7 +134,15 @@ public class VentanaPrincipal extends JFrame implements ControladorJuego.VistaLi
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(new KeyEventDispatcher() {
             @Override
             public boolean dispatchKeyEvent(KeyEvent e) {
-                if (!enPantallaJuego || !isActive()) {
+                if (!isActive()) {
+                    return false;
+                }
+                if (enPantallaBienvenida && e.getID() == KeyEvent.KEY_PRESSED
+                        && (e.getKeyCode() == KeyEvent.VK_ENTER || e.getKeyCode() == KeyEvent.VK_SPACE)) {
+                    mostrarMenuPrincipal();
+                    return true;
+                }
+                if (!enPantallaJuego) {
                     return false;
                 }
                 if (e.getID() == KeyEvent.KEY_PRESSED) {
@@ -131,6 +153,12 @@ public class VentanaPrincipal extends JFrame implements ControladorJuego.VistaLi
                 return false;
             }
         });
+    }
+
+    private void mostrarMenuPrincipal() {
+        enPantallaBienvenida = false;
+        enPantallaJuego = false;
+        cardLayout.show(contenedorPrincipal, CARD_MENU);
     }
 
     private void volverAlMenu(String mensaje) {
@@ -147,6 +175,7 @@ public class VentanaPrincipal extends JFrame implements ControladorJuego.VistaLi
 
     @Override
     public void onConexionExitosa(int jugadorId, String modoJuego, boolean esHost) {
+        enPantallaBienvenida = false;
         enPantallaJuego = true;
         panelHUD.limpiarEventos();
         panelHUD.agregarEvento("Conectado como P" + jugadorId + (esHost ? " (Host)" : " (Cliente)"));

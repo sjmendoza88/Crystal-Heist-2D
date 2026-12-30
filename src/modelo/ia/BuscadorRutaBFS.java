@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Queue;
 import modelo.entidades.Direccion;
 import modelo.mapa.Mapa;
+import modelo.mapa.TipoCelda;
 
 /**
  * Implementación de {@link EstrategiaRuta} basada en Búsqueda en Anchura (BFS).
@@ -21,6 +22,15 @@ public class BuscadorRutaBFS implements EstrategiaRuta {
 
     @Override
     public List<Point> calcularRuta(Mapa mapa, int origenX, int origenY, int destinoX, int destinoY) {
+        return calcularRuta(mapa, origenX, origenY, destinoX, destinoY, false);
+    }
+
+    /**
+     * Calcula la ruta más corta permitiendo opcionalmente evitar las Zonas de Escape
+     * (usado por los Guardias IA para respetar los Portales P1/P2/P3 como Zonas Seguras).
+     */
+    public List<Point> calcularRuta(Mapa mapa, int origenX, int origenY, int destinoX, int destinoY,
+                                    boolean evitarZonasEscape) {
         List<Point> rutaVacia = new ArrayList<>();
         if (mapa == null
                 || !mapa.esCoordenadaValida(origenX, origenY)
@@ -43,7 +53,7 @@ public class BuscadorRutaBFS implements EstrategiaRuta {
         cola.add(new Point(origenX, origenY));
 
         Point objetivoAlcanzado = null;
-        boolean destinoEsTransitable = mapa.esTransitable(destinoX, destinoY);
+        boolean destinoEsTransitable = esCeldaPermitida(mapa, destinoX, destinoY, evitarZonasEscape);
 
         while (!cola.isEmpty()) {
             Point actual = cola.poll();
@@ -53,7 +63,6 @@ public class BuscadorRutaBFS implements EstrategiaRuta {
                 break;
             }
 
-            // Si el destino no es transitable (ej. el Núcleo de Energía), basta llegar a una celda adyacente
             if (!destinoEsTransitable
                     && (Math.abs(actual.x - destinoX) + Math.abs(actual.y - destinoY) == 1)) {
                 objetivoAlcanzado = actual;
@@ -68,7 +77,7 @@ public class BuscadorRutaBFS implements EstrategiaRuta {
                     continue;
                 }
 
-                if (mapa.esTransitable(nx, ny)) {
+                if (esCeldaPermitida(mapa, nx, ny, evitarZonasEscape)) {
                     visitado[ny][nx] = true;
                     padre[ny][nx] = actual;
                     cola.add(new Point(nx, ny));
@@ -90,9 +99,27 @@ public class BuscadorRutaBFS implements EstrategiaRuta {
         return ruta;
     }
 
+    private boolean esCeldaPermitida(Mapa mapa, int x, int y, boolean evitarZonasEscape) {
+        if (!mapa.esTransitable(x, y)) {
+            return false;
+        }
+        if (evitarZonasEscape) {
+            TipoCelda celda = mapa.getCelda(x, y);
+            if (celda != null && celda.esZonaEscape()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     @Override
     public Direccion calcularSiguientePaso(Mapa mapa, int origenX, int origenY, int destinoX, int destinoY) {
-        List<Point> ruta = calcularRuta(mapa, origenX, origenY, destinoX, destinoY);
+        return calcularSiguientePaso(mapa, origenX, origenY, destinoX, destinoY, false);
+    }
+
+    public Direccion calcularSiguientePaso(Mapa mapa, int origenX, int origenY, int destinoX, int destinoY,
+                                           boolean evitarZonasEscape) {
+        List<Point> ruta = calcularRuta(mapa, origenX, origenY, destinoX, destinoY, evitarZonasEscape);
         if (ruta.isEmpty()) {
             return null;
         }

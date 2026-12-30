@@ -2,42 +2,44 @@ package modelo.mapa;
 
 /**
  * Define los tres escenarios jugables de Crystal Heist 2D ordenados por dificultad.
- * Cada escenario posee su propio layout de laberinto, bioma visual (Hielo, Desierto, Fuego)
- * y parámetros de dificultad para los Guardias IA Rinzler.
+ * Incluye velocidad balanceada, radio de visión, daño y puntos de vida (HP) de los Guardias IA Rinzler.
  */
 public enum TipoEscenario {
     HIELO(
             "Estación Criogénica (Hielo)",
             "FÁCIL",
             2,
-            0.14,
-            4.5,
-            20,
-            85,
-            "Reactor centrado y pasillos amplios con bloques de hielo translúcido.",
+            0.095,
+            3.8,
+            15,
+            60,
+            80,
+            "Reactor centrado, hielo cristalino y 2 Guardias Rinzler fáciles de combatir.",
             "SISTEMA DE LA RED > Estación Criogénica cargada. Circuitos glaciares estables."
     ),
     DESIERTO(
             "Dunas de Datos (Desierto)",
             "MEDIO",
             3,
-            0.168,
-            5.5,
-            25,
-            118,
-            "Cañón asimétrico en S con paredes de arena y Reactor al noreste.",
+            0.115,
+            4.5,
+            20,
+            75,
+            110,
+            "Cañón asimétrico en S con muros de arena, Reactor al noreste y 3 Rinzler.",
             "SISTEMA DE LA RED > Dunas de Datos activas. Tormenta digital detectada."
     ),
     FUEGO(
             "Caldera Volcánica (Fuego)",
             "DIFÍCIL",
             3,
-            0.196,
-            6.5,
-            35,
-            142,
-            "Bóveda volcánica con llamas vivas y Reactor atrincherado al suroeste.",
-            "SISTEMA DE LA RED > ¡PELIGRO! Caldera Volcánica activa. Ejecutores Rinzler en alerta."
+            0.135,
+            5.2,
+            28,
+            90,
+            132,
+            "Bóveda con llamas vivas, Reactor al suroeste y 3 Ejecutores Rinzler.",
+            "SISTEMA DE LA RED > ¡PELIGRO! Caldera Volcánica activa. Ejecutores Rinzler desplegados."
     );
 
     private final String nombreMostrar;
@@ -46,19 +48,21 @@ public enum TipoEscenario {
     private final double velocidadGuardias;
     private final double radioVisionGuardias;
     private final int danioGuardias;
+    private final int hpGuardias;
     private final int opacidadNiebla;
     private final String descripcion;
     private final String dialogoEntrada;
 
     TipoEscenario(String nombreMostrar, String etiquetaDificultad, int cantidadGuardias,
                   double velocidadGuardias, double radioVisionGuardias, int danioGuardias,
-                  int opacidadNiebla, String descripcion, String dialogoEntrada) {
+                  int hpGuardias, int opacidadNiebla, String descripcion, String dialogoEntrada) {
         this.nombreMostrar = nombreMostrar;
         this.etiquetaDificultad = etiquetaDificultad;
         this.cantidadGuardias = cantidadGuardias;
         this.velocidadGuardias = velocidadGuardias;
         this.radioVisionGuardias = radioVisionGuardias;
         this.danioGuardias = danioGuardias;
+        this.hpGuardias = hpGuardias;
         this.opacidadNiebla = opacidadNiebla;
         this.descripcion = descripcion;
         this.dialogoEntrada = dialogoEntrada;
@@ -86,6 +90,10 @@ public enum TipoEscenario {
 
     public int getDanioGuardias() {
         return danioGuardias;
+    }
+
+    public int getHpGuardias() {
+        return hpGuardias;
     }
 
     public int getOpacidadNiebla() {

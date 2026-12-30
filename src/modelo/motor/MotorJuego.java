@@ -46,6 +46,8 @@ public class MotorJuego {
     public static final int PTS_DEPOSITAR_CRISTAL = 150;
     public static final int PTS_USAR_HABILIDAD = 100;
     public static final int PTS_CONSUMIBLE = 25;
+    public static final int PTS_ELIMINAR_GUARDIA = 200;
+    public static final double RADIO_IMPACTO_GUARDIA = 0.72;
 
     private TipoEscenario escenarioActual;
     private Mapa mapa;
@@ -188,6 +190,7 @@ public class MotorJuego {
         guardia.setVelocidadBase(escenarioActual.getVelocidadGuardias());
         guardia.setRadioVisionBase(escenarioActual.getRadioVisionGuardias());
         guardia.setDanioColision(escenarioActual.getDanioGuardias());
+        guardia.setHpMax(escenarioActual.getHpGuardias());
         guardias.add(guardia);
     }
 
@@ -306,12 +309,17 @@ public class MotorJuego {
         // 3. Núcleo de Energía
         mapa.actualizar();
 
-        // 4. Proyectiles y colisiones
+        // 4. Proyectiles y colisiones (contra bloques, rivales y Guardias IA Rinzler)
         gestorColisiones.actualizarProyectiles(proyectiles, mapa, jugadores);
+        procesarColisionesProyectilesConGuardias();
 
-        // 5. Guardias IA Rinzler
+        // 5. Guardias IA Rinzler (movimiento, ataques y respawn de 10s si fueron eliminados)
         for (GuardiaIA guardia : guardias) {
+            boolean estabaEliminado = !guardia.isVivo();
             guardia.actualizar(mapa, jugadores, deltaTime);
+            if (estabaEliminado && guardia.isVivo()) {
+                notificarEvento("Un Centinela Rinzler ha reaparecido en La Red.");
+            }
         }
 
         if (estrategiaVictoria.getTipoModo() == TipoModoJuego.SUPERVIVENCIA) {
@@ -359,6 +367,35 @@ public class MotorJuego {
         }
 
         return snapshot;
+    }
+
+    private void procesarColisionesProyectilesConGuardias() {
+        for (int i = proyectiles.size() - 1; i >= 0; i--) {
+            Proyectil p = proyectiles.get(i);
+            if (p == null || !p.isActiva()) {
+                continue;
+            }
+            for (GuardiaIA guardia : guardias) {
+                if (guardia == null || !guardia.isVivo()) {
+                    continue;
+                }
+                boolean mismaCelda = (p.getCeldaX() == guardia.getCeldaX() && p.getCeldaY() == guardia.getCeldaY());
+                double dist = Math.hypot(p.getX() - guardia.getX(), p.getY() - guardia.getY());
+                if (mismaCelda || dist <= RADIO_IMPACTO_GUARDIA) {
+                    boolean eliminado = guardia.recibirDanio(p.getDanio());
+                    if (eliminado) {
+                        sumarPuntos(p.getIdDueno(), PTS_ELIMINAR_GUARDIA);
+                        notificarEvento("¡RINZLER ELIMINADO por P" + p.getIdDueno()
+                                + " (+" + PTS_ELIMINAR_GUARDIA + " pts)! Reaparece en 10s.");
+                    }
+                    if (!p.esPerforante()) {
+                        p.destruir();
+                        proyectiles.remove(i);
+                    }
+                    break;
+                }
+            }
+        }
     }
 
     private void procesarAccionesEncoladas() {
@@ -490,6 +527,10 @@ public class MotorJuego {
             gdto.direccion = g.getDireccion().name();
             gdto.estado = g.getNombreEstado();
             gdto.idObjetivo = g.getIdObjetivoActual();
+            gdto.hp = g.getHp();
+            gdto.hpMax = g.getHpMax();
+            gdto.vivo = g.isVivo();
+            gdto.tiempoRespawn = g.getTiempoRespawn();
             dto.guardias.add(gdto);
         }
 

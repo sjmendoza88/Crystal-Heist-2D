@@ -96,6 +96,26 @@ public class PruebaIAyVictoria {
         verificar(objetivo.getHp() < hpAntes,
                 "Guardia en PERSECUCION causa daño por colisión (HP " + hpAntes + " -> " + objetivo.getHp() + ")");
 
+        // Zona Segura (Portal P1 en (10,1)): el guardia suelta la persecución y vuelve a patrullar
+        GuardiaIA guardiaZona = new GuardiaIA(9, 8.0, 1.0, Arrays.asList(new Point(8, 1), new Point(5, 1)));
+        objetivo.setX(9.0);
+        objetivo.setY(1.0);
+        guardiaZona.actualizar(mapaIA, jugadores, 0.05);
+        verificar("PERSECUCION".equals(guardiaZona.getNombreEstado()), "Guardia persigue al jugador fuera del Portal P1");
+        objetivo.setX(10.0); // Entra a ZONA_ESCAPE_Z1 (Portal P1)
+        objetivo.setY(1.0);
+        guardiaZona.actualizar(mapaIA, jugadores, 0.05);
+        verificar("PATRULLAJE".equals(guardiaZona.getNombreEstado()),
+                "Al entrar el jugador al Portal P1 (Zona Segura), Rinzler abandona la persecución y se retira");
+
+        // Eliminación del Guardia IA por disparos y respawn de 10 segundos
+        boolean eliminado = guardiaZona.recibirDanio(60);
+        verificar(eliminado && !guardiaZona.isVivo() && guardiaZona.getTiempoRespawn() == 10.0,
+                "Rinzler puede ser eliminado con disparos e inicia respawn de 10.0s");
+        guardiaZona.actualizar(mapaIA, jugadores, 10.0);
+        verificar(guardiaZona.isVivo() && guardiaZona.getHp() == guardiaZona.getHpMax(),
+                "Tras 10.0s Rinzler reaparece con HP completo (" + guardiaZona.getHp() + "/" + guardiaZona.getHpMax() + ")");
+
         // 4. Modo Extracción (Competitivo)
         System.out.println("\n[4] Patrón Strategy - Modo Extracción (Obligatorio):");
         ModoExtraccion extraccion = new ModoExtraccion();

@@ -393,10 +393,16 @@ public class PanelJuego2D extends JPanel {
             g2.setColor(new Color(224, 247, 255, 200));
             g2.drawPolygon(der);
 
-            // Destello estrella en la punta
+            // Destello estrella en la punta + una sola grieta limpia y sutil que indica que se puede romper
             g2.setColor(Color.WHITE);
             g2.fillRect(x + tile / 2 - 1, y + 2, 2, 5);
             g2.fillRect(x + tile / 2 - 3, y + 4, 6, 1);
+
+            g2.setColor(new Color(253, 224, 71, 220));
+            g2.setStroke(new BasicStroke(1.8f));
+            g2.drawLine(x + tile / 2, y + 9, x + tile / 2 - 3, y + tile / 2);
+            g2.drawLine(x + tile / 2 - 3, y + tile / 2, x + tile / 2 + 2, y + tile - 10);
+            g2.setStroke(new BasicStroke(1f));
 
         } else if (esc == TipoEscenario.DESIERTO) {
             // Caja / bloque de arenisca agrietada destructible
@@ -481,6 +487,26 @@ public class PanelJuego2D extends JPanel {
         g2.drawString(etiqueta, tx + 1, ty + 1);
         g2.setColor(Color.WHITE);
         g2.drawString(etiqueta, tx, ty);
+
+        // Si el jugador local está resguardado en este Portal, resaltar escudo de Zona Segura
+        EstadoJuegoDTO.JugadorDTO mio = buscarJugador(miJugadorId);
+        if (mio != null && mio.vivo && ("P" + mio.id).equals(etiqueta)) {
+            int gx = (int) Math.round(mio.x);
+            int gy = (int) Math.round(mio.y);
+            int colPortal = (px - (getWidth() - (estadoActual.columnas > 0 ? estadoActual.columnas : COLUMNAS_DEFECTO) * tile) / 2) / tile;
+            int filaPortal = (py - (getHeight() - (estadoActual.filas > 0 ? estadoActual.filas : FILAS_DEFECTO) * tile) / 2) / tile;
+            if (gx == colPortal && gy == filaPortal) {
+                g2.setColor(new Color(16, 185, 129, (int) (75 + 45 * pulso)));
+                g2.setStroke(new BasicStroke(2.5f));
+                g2.drawRoundRect(px + 1, py + 1, tile - 2, tile - 2, 10, 10);
+                g2.setStroke(new BasicStroke(1f));
+                g2.setFont(new Font("Monospaced", Font.BOLD, 9));
+                FontMetrics fms = g2.getFontMetrics();
+                String seguro = "ZONA SEGURA";
+                g2.setColor(new Color(52, 211, 153));
+                g2.drawString(seguro, cx - fms.stringWidth(seguro) / 2, py + tile + 10);
+            }
+        }
     }
 
     private void dibujarNucleoEnergia(Graphics2D g2, int px, int py, int tile, TipoEscenario esc, double pulso) {
@@ -636,11 +662,24 @@ public class PanelJuego2D extends JPanel {
         for (EstadoJuegoDTO.GuardiaDTO guardia : estadoActual.guardias) {
             int cx = (int) Math.round(ox + (guardia.x + 0.5) * tile);
             int cy = (int) Math.round(oy + (guardia.y + 0.5) * tile);
+
+            // Si el guardia Rinzler fue eliminado, mostrar contador de respawn de 10s
+            if (!guardia.vivo) {
+                g2.setColor(new Color(255, 145, 0, 55));
+                g2.fillOval(cx - 14, cy - 14, 28, 28);
+                g2.setColor(EstilosUI.ORO_NUCLEO);
+                g2.setFont(new Font("Monospaced", Font.BOLD, 10));
+                FontMetrics fm = g2.getFontMetrics();
+                String koTxt = String.format(Locale.US, "KO %.1fs", guardia.tiempoRespawn);
+                g2.drawString(koTxt, cx - fm.stringWidth(koTxt) / 2, cy + 4);
+                continue;
+            }
+
             boolean persiguiendo = "PERSECUCION".equalsIgnoreCase(guardia.estado);
 
             // Cono de escaneo láser direccional
             double angBase = anguloDireccion(guardia.direccion);
-            double radioEscaneo = persiguiendo ? tile * 1.45 : tile * 1.05;
+            double radioEscaneo = persiguiendo ? tile * 1.40 : tile * 1.02;
             g2.setColor(persiguiendo
                     ? new Color(255, 23, 68, (int) (55 + 35 * pulso))
                     : new Color(255, 145, 0, 42));
@@ -655,13 +694,23 @@ public class PanelJuego2D extends JPanel {
             BufferedImage sprite = SpritesPixelArt.getSpriteGuardia(persiguiendo);
             SpritesPixelArt.dibujarCentrado(g2, sprite, cx, cy, (int) (tile * 0.88));
 
+            // Barra de vida (HP) de Rinzler para indicar que puede ser eliminado
+            int bw = Math.max(30, tile - 8);
+            int bx = cx - bw / 2;
+            int by = cy - tile / 2 - 4;
+            g2.setColor(new Color(0, 0, 0, 195));
+            g2.fillRect(bx, by, bw, 5);
+            double ratioHp = Math.max(0.0, Math.min(1.0, (double) guardia.hp / Math.max(1, guardia.hpMax)));
+            g2.setColor(new Color(239, 68, 68));
+            g2.fillRect(bx + 1, by + 1, (int) ((bw - 2) * ratioHp), 3);
+
             // Alerta ! LOCK-ON !
             if (persiguiendo) {
                 g2.setColor(EstilosUI.ORO_NUCLEO);
-                g2.setFont(new Font("Monospaced", Font.BOLD, 11));
+                g2.setFont(new Font("Monospaced", Font.BOLD, 10));
                 FontMetrics fm = g2.getFontMetrics();
                 String txt = "! LOCK-ON !";
-                g2.drawString(txt, cx - fm.stringWidth(txt) / 2, cy - tile / 2 - 4);
+                g2.drawString(txt, cx - fm.stringWidth(txt) / 2, by - 3);
             }
         }
     }
