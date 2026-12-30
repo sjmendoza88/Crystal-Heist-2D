@@ -40,6 +40,7 @@ public class ControladorJuego implements ObservadorRed {
     private final Set<Integer> teclasPresionadas;
     private final Timer temporizadorInput;
     private volatile boolean partidaEnCurso;
+    private volatile Direccion ultimaDireccionTecla;
 
     public ControladorJuego(VistaListener vistaListener) {
         this.vistaListener = vistaListener;
@@ -47,8 +48,8 @@ public class ControladorJuego implements ObservadorRed {
         this.partidaEnCurso = false;
         this.esHost = false;
 
-        // 50 ms = 20 Hz, sincronizado con el tick rate del servidor
-        this.temporizadorInput = new Timer(50, e -> enviarMovimientoContinuo());
+        // 30 ms (~33 Hz), sincronizado con el servidor a 30 TPS para movimiento fluido
+        this.temporizadorInput = new Timer(30, e -> enviarInputContinuo());
         this.temporizadorInput.start();
     }
 
@@ -111,13 +112,21 @@ public class ControladorJuego implements ObservadorRed {
     }
 
     public void teclaPresionada(int keyCode) {
-        teclasPresionadas.add(keyCode);
+        boolean recienPresionada = teclasPresionadas.add(keyCode);
+
+        Direccion dirTecla = direccionDesdeTecla(keyCode);
+        if (dirTecla != null) {
+            ultimaDireccionTecla = dirTecla;
+        }
 
         if (clienteRed == null || !clienteRed.isConectado()) {
             return;
         }
 
-        if (keyCode == KeyEvent.VK_SPACE || keyCode == KeyEvent.VK_J) {
+        if (recienPresionada && partidaEnCurso && dirTecla != null) {
+            // Respuesta instantánea sin esperar al siguiente tick del Timer
+            clienteRed.enviarMovimiento(dirTecla);
+        } else if (keyCode == KeyEvent.VK_SPACE || keyCode == KeyEvent.VK_J) {
             clienteRed.enviarDisparo();
         } else if (keyCode == KeyEvent.VK_E || keyCode == KeyEvent.VK_K || keyCode == KeyEvent.VK_SHIFT) {
             clienteRed.enviarHabilidadEspecial();
@@ -132,9 +141,10 @@ public class ControladorJuego implements ObservadorRed {
 
     public void limpiarTeclas() {
         teclasPresionadas.clear();
+        ultimaDireccionTecla = null;
     }
 
-    private void enviarMovimientoContinuo() {
+    private void enviarInputContinuo() {
         if (!partidaEnCurso || clienteRed == null || !clienteRed.isConectado()) {
             return;
         }
@@ -143,19 +153,58 @@ public class ControladorJuego implements ObservadorRed {
         if (dir != null) {
             clienteRed.enviarMovimiento(dir);
         }
+        if (teclasPresionadas.contains(KeyEvent.VK_SPACE) || teclasPresionadas.contains(KeyEvent.VK_J)) {
+            clienteRed.enviarDisparo();
+        }
+    }
+
+    private Direccion direccionDesdeTecla(int keyCode) {
+        if (keyCode == KeyEvent.VK_W || keyCode == KeyEvent.VK_UP) {
+            return Direccion.ARRIBA;
+        }
+        if (keyCode == KeyEvent.VK_S || keyCode == KeyEvent.VK_DOWN) {
+            return Direccion.ABAJO;
+        }
+        if (keyCode == KeyEvent.VK_A || keyCode == KeyEvent.VK_LEFT) {
+            return Direccion.IZQUIERDA;
+        }
+        if (keyCode == KeyEvent.VK_D || keyCode == KeyEvent.VK_RIGHT) {
+            return Direccion.DERECHA;
+        }
+        return null;
+    }
+
+    private boolean estaDireccionPresionada(Direccion dir) {
+        if (dir == Direccion.ARRIBA) {
+            return teclasPresionadas.contains(KeyEvent.VK_W) || teclasPresionadas.contains(KeyEvent.VK_UP);
+        }
+        if (dir == Direccion.ABAJO) {
+            return teclasPresionadas.contains(KeyEvent.VK_S) || teclasPresionadas.contains(KeyEvent.VK_DOWN);
+        }
+        if (dir == Direccion.IZQUIERDA) {
+            return teclasPresionadas.contains(KeyEvent.VK_A) || teclasPresionadas.contains(KeyEvent.VK_LEFT);
+        }
+        if (dir == Direccion.DERECHA) {
+            return teclasPresionadas.contains(KeyEvent.VK_D) || teclasPresionadas.contains(KeyEvent.VK_RIGHT);
+        }
+        return false;
     }
 
     private Direccion resolverDireccionTeclado() {
-        if (teclasPresionadas.contains(KeyEvent.VK_W) || teclasPresionadas.contains(KeyEvent.VK_UP)) {
+        // Priorizar la última tecla de dirección que el usuario presionó para giros instantáneos
+        if (ultimaDireccionTecla != null && estaDireccionPresionada(ultimaDireccionTecla)) {
+            return ultimaDireccionTecla;
+        }
+        if (estaDireccionPresionada(Direccion.ARRIBA)) {
             return Direccion.ARRIBA;
         }
-        if (teclasPresionadas.contains(KeyEvent.VK_S) || teclasPresionadas.contains(KeyEvent.VK_DOWN)) {
+        if (estaDireccionPresionada(Direccion.ABAJO)) {
             return Direccion.ABAJO;
         }
-        if (teclasPresionadas.contains(KeyEvent.VK_A) || teclasPresionadas.contains(KeyEvent.VK_LEFT)) {
+        if (estaDireccionPresionada(Direccion.IZQUIERDA)) {
             return Direccion.IZQUIERDA;
         }
-        if (teclasPresionadas.contains(KeyEvent.VK_D) || teclasPresionadas.contains(KeyEvent.VK_RIGHT)) {
+        if (estaDireccionPresionada(Direccion.DERECHA)) {
             return Direccion.DERECHA;
         }
         return null;

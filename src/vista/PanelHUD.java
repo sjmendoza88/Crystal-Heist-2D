@@ -240,11 +240,10 @@ public class PanelHUD extends JPanel {
             if (j.id == miJugadorId) {
                 mio = j;
             }
-            TipoHeroe tipo = TipoHeroe.desdeTexto(j.tipoHeroe);
+            String nombreCorto = j.nombre.length() > 10 ? j.nombre.substring(0, 10) : j.nombre;
             String estadoTxt = j.vivo ? ("HP " + j.hp) : String.format(Locale.US, "RESP %.1fs", j.tiempoRespawn);
-            String linea = String.format(Locale.US, "%d. P%d %s (%s) • %d/%d ♦ • %dp",
-                    idx + 1, j.id, j.nombre, tipo.getNombreClave(),
-                    j.cristalesDepositados, objetivo, j.puntos);
+            String linea = String.format(Locale.US, "#%d P%d %s • %d/%d ♦ • %dp",
+                    idx + 1, j.id, nombreCorto, j.cristalesDepositados, objetivo, j.puntos);
 
             JLabel item = new JLabel(linea);
             item.setFont(j.id == miJugadorId ? EstilosUI.FUENTE_MONO : EstilosUI.FUENTE_PEQUENA);

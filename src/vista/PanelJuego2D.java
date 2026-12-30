@@ -20,9 +20,12 @@ import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import javax.swing.JPanel;
+import javax.swing.Timer;
 import modelo.mapa.TipoEscenario;
 import red.protocolo.EstadoJuegoDTO;
 
@@ -44,19 +47,94 @@ public class PanelJuego2D extends JPanel {
     private EstadoJuegoDTO estadoActual;
     private int miJugadorId = -1;
     private int frameAnimacion = 0;
+    private final Map<Integer, double[]> posVisualJugador = new HashMap<>();
+    private final Map<Integer, double[]> posVisualGuardia = new HashMap<>();
 
     public PanelJuego2D() {
         setPreferredSize(new Dimension(COLUMNAS_DEFECTO * TAM_CELDA_BASE, FILAS_DEFECTO * TAM_CELDA_BASE));
         setBackground(EstilosUI.FONDO_OSCURO);
         setFocusable(true);
         setDoubleBuffered(true);
+
+        // Interpolación visual a ~60 FPS (16 ms) para movimiento totalmente fluido
+        new Timer(16, e -> {
+            if (isShowing() && estadoActual != null) {
+                frameAnimacion++;
+                actualizarPosicionesSuaves(0.40);
+                repaint();
+            }
+        }).start();
     }
 
     public void actualizarEstado(EstadoJuegoDTO estado, int miJugadorId) {
         this.estadoActual = estado;
         this.miJugadorId = miJugadorId;
-        this.frameAnimacion++;
+        if (estado != null) {
+            if (!isShowing()) {
+                actualizarPosicionesSuaves(1.0);
+                this.frameAnimacion++;
+            } else {
+                inicializarNuevasPosiciones();
+            }
+        }
         repaint();
+    }
+
+    private void inicializarNuevasPosiciones() {
+        for (EstadoJuegoDTO.JugadorDTO j : estadoActual.jugadores) {
+            posVisualJugador.putIfAbsent(j.id, new double[]{j.x, j.y});
+        }
+        for (EstadoJuegoDTO.GuardiaDTO g : estadoActual.guardias) {
+            posVisualGuardia.putIfAbsent(g.id, new double[]{g.x, g.y});
+        }
+    }
+
+    private void actualizarPosicionesSuaves(double factor) {
+        if (estadoActual == null) {
+            return;
+        }
+        for (EstadoJuegoDTO.JugadorDTO j : estadoActual.jugadores) {
+            double[] pos = posVisualJugador.computeIfAbsent(j.id, k -> new double[]{j.x, j.y});
+            double dist = Math.hypot(j.x - pos[0], j.y - pos[1]);
+            if (dist > 2.2 || factor >= 1.0) {
+                pos[0] = j.x;
+                pos[1] = j.y;
+            } else {
+                pos[0] += (j.x - pos[0]) * factor;
+                pos[1] += (j.y - pos[1]) * factor;
+            }
+        }
+        for (EstadoJuegoDTO.GuardiaDTO g : estadoActual.guardias) {
+            double[] pos = posVisualGuardia.computeIfAbsent(g.id, k -> new double[]{g.x, g.y});
+            double dist = Math.hypot(g.x - pos[0], g.y - pos[1]);
+            if (dist > 2.2 || factor >= 1.0) {
+                pos[0] = g.x;
+                pos[1] = g.y;
+            } else {
+                pos[0] += (g.x - pos[0]) * factor;
+                pos[1] += (g.y - pos[1]) * factor;
+            }
+        }
+    }
+
+    private double getRenderX(EstadoJuegoDTO.JugadorDTO j) {
+        double[] pos = posVisualJugador.get(j.id);
+        return (pos != null) ? pos[0] : j.x;
+    }
+
+    private double getRenderY(EstadoJuegoDTO.JugadorDTO j) {
+        double[] pos = posVisualJugador.get(j.id);
+        return (pos != null) ? pos[1] : j.y;
+    }
+
+    private double getRenderX(EstadoJuegoDTO.GuardiaDTO g) {
+        double[] pos = posVisualGuardia.get(g.id);
+        return (pos != null) ? pos[0] : g.x;
+    }
+
+    private double getRenderY(EstadoJuegoDTO.GuardiaDTO g) {
+        double[] pos = posVisualGuardia.get(g.id);
+        return (pos != null) ? pos[1] : g.y;
     }
 
     @Override
@@ -660,8 +738,8 @@ public class PanelJuego2D extends JPanel {
 
     private void dibujarGuardias(Graphics2D g2, int tile, int ox, int oy, double pulso) {
         for (EstadoJuegoDTO.GuardiaDTO guardia : estadoActual.guardias) {
-            int cx = (int) Math.round(ox + (guardia.x + 0.5) * tile);
-            int cy = (int) Math.round(oy + (guardia.y + 0.5) * tile);
+            int cx = (int) Math.round(ox + (getRenderX(guardia) + 0.5) * tile);
+            int cy = (int) Math.round(oy + (getRenderY(guardia) + 0.5) * tile);
 
             // Si el guardia Rinzler fue eliminado, mostrar contador de respawn de 10s
             if (!guardia.vivo) {
@@ -720,8 +798,8 @@ public class PanelJuego2D extends JPanel {
             if (!j.vivo || j.camuflajeActivo || j.nivelResplandor <= 0.0) {
                 continue;
             }
-            float cx = (float) (ox + (j.x + 0.5) * tile);
-            float cy = (float) (oy + (j.y + 0.5) * tile);
+            float cx = (float) (ox + (getRenderX(j) + 0.5) * tile);
+            float cy = (float) (oy + (getRenderY(j) + 0.5) * tile);
             float radio = (float) (tile * (0.85 + j.nivelResplandor * 0.25 + 0.15 * pulso));
             int intensidad = Math.min(205, (int) (80 + j.nivelResplandor * 18));
 
@@ -746,8 +824,8 @@ public class PanelJuego2D extends JPanel {
                 continue;
             }
 
-            int cx = (int) Math.round(ox + (j.x + 0.5) * tile);
-            int cy = (int) Math.round(oy + (j.y + 0.5) * tile);
+            int cx = (int) Math.round(ox + (getRenderX(j) + 0.5) * tile);
+            int cy = (int) Math.round(oy + (getRenderY(j) + 0.5) * tile);
 
             Composite compAnterior = g2.getComposite();
             if (!j.vivo) {
@@ -828,8 +906,8 @@ public class PanelJuego2D extends JPanel {
         Area niebla = new Area(new Rectangle2D.Double(ox, oy, anchoMapa, altoMapa));
 
         double vision = tile * 5.8;
-        double mx = ox + (mio.x + 0.5) * tile;
-        double my = oy + (mio.y + 0.5) * tile;
+        double mx = ox + (getRenderX(mio) + 0.5) * tile;
+        double my = oy + (getRenderY(mio) + 0.5) * tile;
         niebla.subtract(new Area(new Ellipse2D.Double(mx - vision, my - vision, vision * 2, vision * 2)));
 
         if (posNucleo != null) {
@@ -841,8 +919,8 @@ public class PanelJuego2D extends JPanel {
 
         for (EstadoJuegoDTO.JugadorDTO j : estadoActual.jugadores) {
             if (j.vivo && !j.camuflajeActivo && j.nivelResplandor > 0.0) {
-                double rx = ox + (j.x + 0.5) * tile;
-                double ry = oy + (j.y + 0.5) * tile;
+                double rx = ox + (getRenderX(j) + 0.5) * tile;
+                double ry = oy + (getRenderY(j) + 0.5) * tile;
                 double radioBrillo = tile * (1.5 + j.nivelResplandor * 0.35);
                 niebla.subtract(new Area(new Ellipse2D.Double(rx - radioBrillo, ry - radioBrillo, radioBrillo * 2, radioBrillo * 2)));
             }
@@ -866,8 +944,8 @@ public class PanelJuego2D extends JPanel {
                 }
             }
 
-            int cx = (int) Math.round(ox + (j.x + 0.5) * tile);
-            int cy = (int) Math.round(oy + (j.y + 0.5) * tile);
+            int cx = (int) Math.round(ox + (getRenderX(j) + 0.5) * tile);
+            int cy = (int) Math.round(oy + (getRenderY(j) + 0.5) * tile);
 
             int bw = Math.max(34, tile - 2);
             int bx = cx - bw / 2;

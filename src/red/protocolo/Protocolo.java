@@ -7,7 +7,7 @@ package red.protocolo;
 public final class Protocolo {
 
     public static final int PUERTO_DEFECTO = 5555;
-    public static final int TICKS_POR_SEGUNDO = 20;
+    public static final int TICKS_POR_SEGUNDO = 30;
 
     // Comandos Cliente -> Servidor
     public static final String CMD_UNIRSE = "UNIRSE";

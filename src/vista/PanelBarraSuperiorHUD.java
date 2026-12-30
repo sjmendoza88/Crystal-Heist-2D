@@ -56,8 +56,11 @@ public class PanelBarraSuperiorHUD extends JPanel {
         izq.add(lblEscenario);
         izq.add(lblFaltantes);
 
-        // Centro: 10 slots visuales de cristales (o barra coop)
-        JPanel centro = new JPanel(new BorderLayout(0, 4));
+        // Centro: 10 slots visuales compactos y centrados (no se estiran en monitores anchos)
+        JPanel centroWrapper = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 2));
+        centroWrapper.setOpaque(false);
+
+        JPanel centro = new JPanel(new BorderLayout(0, 5));
         centro.setOpaque(false);
         centro.setPreferredSize(new Dimension(340, 44));
 
@@ -65,14 +68,14 @@ public class PanelBarraSuperiorHUD extends JPanel {
         lblProgresoTxt.setFont(new Font("Monospaced", Font.BOLD, 11));
         lblProgresoTxt.setForeground(EstilosUI.ORO_NUCLEO);
 
-        panelSlots = new JPanel(new GridLayout(1, 10, 4, 0));
+        panelSlots = new JPanel(new GridLayout(1, 10, 5, 0));
         panelSlots.setOpaque(false);
         slotsCristales = new JPanel[10];
         for (int i = 0; i < 10; i++) {
             JPanel slot = new JPanel();
             slot.setBackground(new Color(22, 33, 52));
             slot.setBorder(BorderFactory.createLineBorder(new Color(51, 65, 85), 1));
-            slot.setPreferredSize(new Dimension(24, 14));
+            slot.setPreferredSize(new Dimension(28, 16));
             slotsCristales[i] = slot;
             panelSlots.add(slot);
         }
@@ -90,6 +93,7 @@ public class PanelBarraSuperiorHUD extends JPanel {
 
         centro.add(lblProgresoTxt, BorderLayout.NORTH);
         centro.add(contenedorProgreso, BorderLayout.CENTER);
+        centroWrapper.add(centro);
 
         // Derecha: Puntuación total + Mochila
         JPanel der = new JPanel(new FlowLayout(FlowLayout.RIGHT, 14, 0));
@@ -125,7 +129,7 @@ public class PanelBarraSuperiorHUD extends JPanel {
         der.add(boxMochila);
 
         add(izq, BorderLayout.WEST);
-        add(centro, BorderLayout.CENTER);
+        add(centroWrapper, BorderLayout.CENTER);
         add(der, BorderLayout.EAST);
     }
 

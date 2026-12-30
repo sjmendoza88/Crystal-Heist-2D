@@ -399,6 +399,7 @@ public class MotorJuego {
     }
 
     private void procesarAccionesEncoladas() {
+        Map<Integer, modelo.entidades.Direccion> ultimoMovimientoPorJugador = new HashMap<>();
         AccionJugador accion;
         while ((accion = colaAcciones.poll()) != null) {
             Jugador jugador = buscarJugadorPorId(accion.getJugadorId());
@@ -407,16 +408,8 @@ public class MotorJuego {
             }
 
             if (accion.getTipo() == AccionJugador.TipoAccion.MOVER && accion.getDireccion() != null) {
-                int destinoPrevX = (int) Math.round(jugador.getX() + accion.getDireccion().getDeltaX() * jugador.getVelocidadActual());
-                int destinoPrevY = (int) Math.round(jugador.getY() + accion.getDireccion().getDeltaY() * jugador.getVelocidadActual());
-                boolean eraBloque = mapa.esCoordenadaValida(destinoPrevX, destinoPrevY)
-                        && mapa.getCelda(destinoPrevX, destinoPrevY) == TipoCelda.BLOQUE_DESTRUCTIBLE;
-
-                jugador.mover(accion.getDireccion(), mapa);
-
-                if (eraBloque && mapa.getCelda(destinoPrevX, destinoPrevY) == TipoCelda.PASILLO) {
-                    gestorConsumibles.intentarGenerarAlRomperBloque(destinoPrevX, destinoPrevY);
-                }
+                // Evita saltos dobles por jitter de red: aplica un paso suave por tick
+                ultimoMovimientoPorJugador.put(jugador.getId(), accion.getDireccion());
             } else if (accion.getTipo() == AccionJugador.TipoAccion.DISPARAR) {
                 double cd = cooldownDisparoPrimario.getOrDefault(jugador.getId(), 0.0);
                 if (cd <= 0.0) {
@@ -439,6 +432,57 @@ public class MotorJuego {
                     TipoHeroe tipo = FabricaHeroes.obtenerTipo(jugador);
                     notificarEvento("P" + jugador.getId() + " " + tipo.getNombreClave()
                             + " activó " + tipo.getNombrePoder() + " (+" + PTS_USAR_HABILIDAD + " pts)!");
+                }
+            }
+        }
+
+        // Ejecutar el movimiento suave con asistencia en esquinas de pasillo
+        for (Map.Entry<Integer, modelo.entidades.Direccion> entry : ultimoMovimientoPorJugador.entrySet()) {
+            Jugador jugador = buscarJugadorPorId(entry.getKey());
+            modelo.entidades.Direccion dir = entry.getValue();
+            if (jugador == null || !jugador.isVivo() || dir == null) {
+                continue;
+            }
+
+            aplicarAsistenciaEsquina(jugador, dir);
+
+            int destinoPrevX = (int) Math.round(jugador.getX() + dir.getDeltaX() * jugador.getVelocidadActual());
+            int destinoPrevY = (int) Math.round(jugador.getY() + dir.getDeltaY() * jugador.getVelocidadActual());
+            boolean eraBloque = mapa.esCoordenadaValida(destinoPrevX, destinoPrevY)
+                    && mapa.getCelda(destinoPrevX, destinoPrevY) == TipoCelda.BLOQUE_DESTRUCTIBLE;
+
+            jugador.mover(dir, mapa);
+
+            if (eraBloque && mapa.getCelda(destinoPrevX, destinoPrevY) == TipoCelda.PASILLO) {
+                gestorConsumibles.intentarGenerarAlRomperBloque(destinoPrevX, destinoPrevY);
+            }
+        }
+    }
+
+    /**
+     * Alinea suavemente al jugador al centro del pasillo perpendicular para que
+     * girar en esquinas sea fluido y nunca se atasque contra los bordes de los muros.
+     */
+    private void aplicarAsistenciaEsquina(Jugador jugador, modelo.entidades.Direccion dir) {
+        double vel = jugador.getVelocidadActual();
+        if (dir.getDeltaY() != 0) {
+            double centroX = Math.round(jugador.getX());
+            int nextY = (int) Math.round(jugador.getY() + dir.getDeltaY() * vel);
+            if (mapa.esTransitable((int) centroX, nextY)) {
+                double diff = centroX - jugador.getX();
+                if (Math.abs(diff) <= 0.42) {
+                    double ajuste = Math.signum(diff) * Math.min(Math.abs(diff), vel * 0.85);
+                    jugador.setX(jugador.getX() + ajuste);
+                }
+            }
+        } else if (dir.getDeltaX() != 0) {
+            double centroY = Math.round(jugador.getY());
+            int nextX = (int) Math.round(jugador.getX() + dir.getDeltaX() * vel);
+            if (mapa.esTransitable(nextX, (int) centroY)) {
+                double diff = centroY - jugador.getY();
+                if (Math.abs(diff) <= 0.42) {
+                    double ajuste = Math.signum(diff) * Math.min(Math.abs(diff), vel * 0.85);
+                    jugador.setY(jugador.getY() + ajuste);
                 }
             }
         }
