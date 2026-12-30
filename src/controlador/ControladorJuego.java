@@ -9,6 +9,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import modelo.entidades.Direccion;
 import modelo.fabrica.TipoHeroe;
+import modelo.mapa.TipoEscenario;
 import modelo.modos.TipoModoJuego;
 import red.cliente.ClienteRed;
 import red.cliente.ObservadorRed;
@@ -52,13 +53,13 @@ public class ControladorJuego implements ObservadorRed {
     }
 
     /**
-     * Inicia un servidor local TCP en el puerto indicado y conecta automáticamente al jugador como Host.
+     * Inicia un servidor local TCP en el puerto y escenario indicados y conecta al jugador como Host.
      */
-    public void crearSalaYConectar(int puerto, TipoModoJuego modo, String nombre,
-                                   TipoHeroe tipoHeroe, String colorHex) {
+    public void crearSalaYConectar(int puerto, TipoModoJuego modo, TipoEscenario escenario,
+                                   String nombre, TipoHeroe tipoHeroe, String colorHex) {
         desconectarTodo();
         try {
-            servidorEmbebido = new ServidorJuego(puerto, modo, true);
+            servidorEmbebido = new ServidorJuego(puerto, modo, escenario, true);
             servidorEmbebido.iniciar();
             esHost = true;
             conectarCliente("127.0.0.1", servidorEmbebido.getPuertoLocal(), nombre, tipoHeroe, colorHex);

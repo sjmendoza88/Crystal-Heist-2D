@@ -14,6 +14,7 @@ import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import modelo.fabrica.TipoHeroe;
+import modelo.mapa.TipoEscenario;
 import modelo.modos.TipoModoJuego;
 import red.protocolo.EstadoJuegoDTO;
 
@@ -29,6 +30,7 @@ public class VentanaPrincipal extends JFrame implements ControladorJuego.VistaLi
     private final CardLayout cardLayout;
     private final JPanel contenedorPrincipal;
     private final PanelMenuInicio panelMenu;
+    private final PanelBarraSuperiorHUD panelBarraSuperior;
     private final PanelJuego2D panelJuego2D;
     private final PanelHUD panelHUD;
     private final ControladorJuego controlador;
@@ -48,9 +50,10 @@ public class VentanaPrincipal extends JFrame implements ControladorJuego.VistaLi
 
         this.panelMenu = new PanelMenuInicio(new PanelMenuInicio.AccionesMenu() {
             @Override
-            public void onCrearSala(int puerto, TipoModoJuego modo, String nombre, TipoHeroe heroe, String colorHex) {
+            public void onCrearSala(int puerto, TipoModoJuego modo, TipoEscenario escenario,
+                                    String nombre, TipoHeroe heroe, String colorHex) {
                 desconexionVoluntaria = false;
-                controlador.crearSalaYConectar(puerto, modo, nombre, heroe, colorHex);
+                controlador.crearSalaYConectar(puerto, modo, escenario, nombre, heroe, colorHex);
             }
 
             @Override
@@ -60,6 +63,7 @@ public class VentanaPrincipal extends JFrame implements ControladorJuego.VistaLi
             }
         });
 
+        this.panelBarraSuperior = new PanelBarraSuperiorHUD();
         this.panelJuego2D = new PanelJuego2D();
         this.panelHUD = new PanelHUD(new PanelHUD.AccionesHUD() {
             @Override
@@ -82,6 +86,7 @@ public class VentanaPrincipal extends JFrame implements ControladorJuego.VistaLi
 
         JPanel panelPartida = new JPanel(new BorderLayout());
         panelPartida.setBackground(EstilosUI.FONDO_OSCURO);
+        panelPartida.add(panelBarraSuperior, BorderLayout.NORTH);
         panelPartida.add(panelJuego2D, BorderLayout.CENTER);
         panelPartida.add(panelHUD, BorderLayout.EAST);
 
@@ -153,6 +158,7 @@ public class VentanaPrincipal extends JFrame implements ControladorJuego.VistaLi
     @Override
     public void onActualizarEstado(EstadoJuegoDTO estado) {
         int miId = controlador.getMiJugadorId();
+        panelBarraSuperior.actualizarEstado(estado, miId);
         panelJuego2D.actualizarEstado(estado, miId);
         panelHUD.actualizarEstado(estado, miId);
     }

@@ -21,6 +21,7 @@ import modelo.ia.GuardiaIA;
 import modelo.mapa.Cristal;
 import modelo.mapa.Mapa;
 import modelo.mapa.TipoCelda;
+import modelo.mapa.TipoEscenario;
 import modelo.modos.EstrategiaVictoria;
 import modelo.modos.ModoExtraccion;
 import modelo.modos.ModoSupervivencia;
@@ -31,9 +32,8 @@ import red.protocolo.EstadoJuegoDTO;
 
 /**
  * Motor autoritativo de Crystal Heist 2D.
- * Integra el modelo del mapa, héroes, colisiones, consumibles, Guardias IA
- * y estrategia de victoria, notificando a los observadores (Patrón Observer)
- * en cada tick del Game Loop.
+ * Integra los 3 escenarios por dificultad (HIELO, DESIERTO, FUEGO), héroes,
+ * colisiones, consumibles, Guardias IA Rinzler, puntuación dinámica y estrategia de victoria.
  */
 public class MotorJuego {
 
@@ -42,6 +42,12 @@ public class MotorJuego {
     public static final double INTERVALO_ATAQUE_NUCLEO_SUPERVIVENCIA = 5.0;
     public static final int DANIO_HORDA_NUCLEO = 10;
 
+    public static final int PTS_RECOGER_CRISTAL = 50;
+    public static final int PTS_DEPOSITAR_CRISTAL = 150;
+    public static final int PTS_USAR_HABILIDAD = 100;
+    public static final int PTS_CONSUMIBLE = 25;
+
+    private TipoEscenario escenarioActual;
     private Mapa mapa;
     private GestorConsumibles gestorConsumibles;
     private GestorColisiones gestorColisiones;
@@ -49,6 +55,7 @@ public class MotorJuego {
 
     private final List<Jugador> jugadores;
     private final Map<Integer, String> coloresPersonalizados;
+    private final Map<Integer, Integer> puntosPorJugador;
     private final Map<Integer, Double> cooldownDisparoPrimario;
     private final Map<Integer, Boolean> estadoVivoAnterior;
     private final List<Proyectil> proyectiles;
@@ -63,18 +70,24 @@ public class MotorJuego {
     private ResultadoVictoria ultimoResultado;
 
     public MotorJuego() {
-        this(TipoModoJuego.EXTRACCION);
+        this(TipoModoJuego.EXTRACCION, TipoEscenario.HIELO);
     }
 
     public MotorJuego(TipoModoJuego modoInicial) {
+        this(modoInicial, TipoEscenario.HIELO);
+    }
+
+    public MotorJuego(TipoModoJuego modoInicial, TipoEscenario escenarioInicial) {
         this.jugadores = new ArrayList<>();
         this.coloresPersonalizados = new HashMap<>();
+        this.puntosPorJugador = new HashMap<>();
         this.cooldownDisparoPrimario = new HashMap<>();
         this.estadoVivoAnterior = new HashMap<>();
         this.proyectiles = new ArrayList<>();
         this.guardias = new ArrayList<>();
         this.colaAcciones = new ConcurrentLinkedQueue<>();
         this.observadores = new CopyOnWriteArrayList<>();
+        this.escenarioActual = (escenarioInicial != null) ? escenarioInicial : TipoEscenario.HIELO;
         configurarModo(modoInicial);
         reiniciarEntorno();
     }
@@ -92,16 +105,24 @@ public class MotorJuego {
     }
 
     /**
-     * Inicializa o reinicia el laberinto, los gestores, los Guardias IA y los contadores.
+     * Cambia el escenario/dificultad (HIELO, DESIERTO o FUEGO).
+     */
+    public synchronized void configurarEscenario(TipoEscenario escenario) {
+        this.escenarioActual = (escenario != null) ? escenario : TipoEscenario.HIELO;
+    }
+
+    /**
+     * Inicializa o reinicia el laberinto del escenario actual, gestores, Guardias IA y puntos.
      */
     public synchronized void reiniciarEntorno() {
-        this.mapa = new Mapa();
+        this.mapa = new Mapa(escenarioActual);
         this.gestorConsumibles = new GestorConsumibles();
         this.gestorColisiones = new GestorColisiones(gestorConsumibles);
         this.proyectiles.clear();
         this.colaAcciones.clear();
         this.cooldownDisparoPrimario.clear();
         this.estadoVivoAnterior.clear();
+        this.puntosPorJugador.clear();
         this.contadorTicks = 0;
         this.enCurso = false;
         this.finalizadoNotificado = false;
@@ -110,7 +131,6 @@ public class MotorJuego {
         this.estrategiaVictoria.reiniciar();
         inicializarGuardiasIA();
 
-        // Reubicar jugadores ya registrados en sus nuevos Spawn Points si existían
         List<Jugador> existentes = new ArrayList<>(jugadores);
         jugadores.clear();
         for (Jugador j : existentes) {
@@ -122,55 +142,55 @@ public class MotorJuego {
             jugadores.add(nuevo);
             cooldownDisparoPrimario.put(nuevo.getId(), 0.0);
             estadoVivoAnterior.put(nuevo.getId(), true);
+            puntosPorJugador.put(nuevo.getId(), 0);
         }
 
         this.ultimoResultado = estrategiaVictoria.evaluar(jugadores, 0.0);
     }
 
     /**
-     * Crea los Guardias IA en rutas de patrullaje transitables del laberinto.
+     * Configura los Guardias IA Rinzler con rutas verificadas y dificultad acorde al escenario.
      */
     private void inicializarGuardiasIA() {
         guardias.clear();
 
-        List<Point> rutaNorte = Arrays.asList(
-                new Point(1, 1),
-                new Point(5, 1),
-                new Point(5, 3),
-                new Point(3, 3),
-                new Point(3, 5),
-                new Point(1, 5)
-        );
-        guardias.add(new GuardiaIA(1, 1.0, 1.0, rutaNorte));
-
-        List<Point> rutaSur = Arrays.asList(
-                new Point(1, 13),
-                new Point(10, 13),
-                new Point(19, 13),
-                new Point(19, 9),
-                new Point(15, 9),
-                new Point(15, 13),
-                new Point(5, 13),
-                new Point(1, 9)
-        );
-        guardias.add(new GuardiaIA(2, 1.0, 13.0, rutaSur));
-
-        // En Modo Supervivencia se añade un tercer guardia patrullando el anillo central
-        if (estrategiaVictoria.getTipoModo() == TipoModoJuego.SUPERVIVENCIA) {
-            List<Point> rutaCentral = Arrays.asList(
-                    new Point(7, 5),
-                    new Point(13, 5),
-                    new Point(13, 9),
-                    new Point(7, 9)
-            );
-            guardias.add(new GuardiaIA(3, 13.0, 5.0, rutaCentral));
+        if (escenarioActual == TipoEscenario.DESIERTO) {
+            agregarGuardiaConfigurado(1, 8, 1, Arrays.asList(
+                    new Point(8, 1), new Point(13, 1), new Point(13, 3), new Point(8, 3)));
+            agregarGuardiaConfigurado(2, 6, 5, Arrays.asList(
+                    new Point(6, 5), new Point(13, 5), new Point(13, 7), new Point(15, 7), new Point(15, 5)));
+            agregarGuardiaConfigurado(3, 12, 13, Arrays.asList(
+                    new Point(12, 13), new Point(19, 13), new Point(19, 8), new Point(17, 9)));
+        } else if (escenarioActual == TipoEscenario.FUEGO) {
+            agregarGuardiaConfigurado(1, 7, 1, Arrays.asList(
+                    new Point(7, 1), new Point(7, 5), new Point(13, 5), new Point(13, 1)));
+            agregarGuardiaConfigurado(2, 7, 7, Arrays.asList(
+                    new Point(7, 7), new Point(13, 7), new Point(13, 11), new Point(17, 11)));
+            agregarGuardiaConfigurado(3, 1, 7, Arrays.asList(
+                    new Point(1, 7), new Point(1, 13), new Point(7, 13), new Point(3, 11)));
+        } else {
+            // HIELO (Fácil)
+            agregarGuardiaConfigurado(1, 1, 1, Arrays.asList(
+                    new Point(1, 1), new Point(5, 1), new Point(5, 3),
+                    new Point(3, 3), new Point(3, 5), new Point(1, 5)));
+            agregarGuardiaConfigurado(2, 1, 13, Arrays.asList(
+                    new Point(1, 13), new Point(10, 13), new Point(19, 13),
+                    new Point(19, 9), new Point(15, 9), new Point(15, 13), new Point(5, 13), new Point(1, 9)));
+            if (estrategiaVictoria.getTipoModo() == TipoModoJuego.SUPERVIVENCIA) {
+                agregarGuardiaConfigurado(3, 13, 5, Arrays.asList(
+                        new Point(7, 5), new Point(13, 5), new Point(13, 9), new Point(7, 9)));
+            }
         }
     }
 
-    /**
-     * Registra un nuevo jugador (1..3) utilizando el patrón Factory Method ({@link FabricaHeroes}).
-     * Permite guardar desde ya su nombre y color personalizado para la interfaz gráfica.
-     */
+    private void agregarGuardiaConfigurado(int id, int x, int y, List<Point> ruta) {
+        GuardiaIA guardia = new GuardiaIA(id, x, y, ruta);
+        guardia.setVelocidadBase(escenarioActual.getVelocidadGuardias());
+        guardia.setRadioVisionBase(escenarioActual.getRadioVisionGuardias());
+        guardia.setDanioColision(escenarioActual.getDanioGuardias());
+        guardias.add(guardia);
+    }
+
     public synchronized Jugador registrarJugador(String nombre, TipoHeroe tipoHeroe, String colorHex) {
         if (jugadores.size() >= MAX_JUGADORES) {
             return null;
@@ -184,15 +204,18 @@ public class MotorJuego {
         double sx = (spawn != null) ? spawn.x : 1.0;
         double sy = (spawn != null) ? spawn.y : 1.0;
 
-        Jugador jugador = FabricaHeroes.crearHeroe(tipoHeroe, nuevoId, nombre, sx, sy);
+        TipoHeroe tipoSeguro = (tipoHeroe != null) ? tipoHeroe : TipoHeroe.TIRADOR;
+        Jugador jugador = FabricaHeroes.crearHeroe(tipoSeguro, nuevoId, nombre, sx, sy);
         jugadores.add(jugador);
         coloresPersonalizados.put(nuevoId, (colorHex != null && !colorHex.trim().isEmpty())
                 ? colorHex.trim()
-                : colorPorDefecto(nuevoId));
+                : tipoSeguro.getColorTemaHex());
         cooldownDisparoPrimario.put(nuevoId, 0.0);
         estadoVivoAnterior.put(nuevoId, true);
+        puntosPorJugador.put(nuevoId, 0);
 
-        notificarEvento(jugador.getNombre() + " se unió como " + tipoHeroe.getNombreMostrar() + " (P" + nuevoId + ").");
+        notificarEvento("P" + nuevoId + " " + jugador.getNombre() + " [" + tipoSeguro.getNombreClave()
+                + "] ingresó a La Red: " + tipoSeguro.getFraseEntrada());
         return jugador;
     }
 
@@ -204,9 +227,16 @@ public class MotorJuego {
                 coloresPersonalizados.remove(jugadorId);
                 cooldownDisparoPrimario.remove(jugadorId);
                 estadoVivoAnterior.remove(jugadorId);
-                notificarEvento(eliminado.getNombre() + " abandonó la partida.");
+                puntosPorJugador.remove(jugadorId);
+                notificarEvento("P" + jugadorId + " " + eliminado.getNombre() + " se desconectó de La Red.");
                 break;
             }
+        }
+    }
+
+    private void sumarPuntos(int jugadorId, int puntos) {
+        if (puntos > 0) {
+            puntosPorJugador.put(jugadorId, puntosPorJugador.getOrDefault(jugadorId, 0) + puntos);
         }
     }
 
@@ -226,36 +256,22 @@ public class MotorJuego {
         return -1;
     }
 
-    private String colorPorDefecto(int id) {
-        if (id == 1) {
-            return "#3B82F6"; // Azul
-        } else if (id == 2) {
-            return "#10B981"; // Verde
-        }
-        return "#A855F7"; // Morado
-    }
-
     public synchronized void iniciarPartida() {
         if (enCurso) {
             return;
         }
         this.enCurso = true;
         this.finalizadoNotificado = false;
-        notificarEvento("¡Partida iniciada en " + estrategiaVictoria.getTipoModo().getNombreMostrar() + "!");
+        notificarEvento(escenarioActual.getDialogoEntrada());
+        notificarEvento("Modalidad: " + estrategiaVictoria.getTipoModo().getNombreMostrar());
     }
 
-    /**
-     * Encola una acción proveniente de cualquier hilo de red de forma thread-safe.
-     */
     public void encolarAccion(AccionJugador accion) {
         if (accion != null) {
             colaAcciones.offer(accion);
         }
     }
 
-    /**
-     * Avanza la simulación un tick completo (ej. deltaTime = 0.05s a 20 TPS).
-     */
     public synchronized EstadoJuegoDTO actualizarTick(double deltaTime) {
         if (!enCurso || (ultimoResultado != null && ultimoResultado.isTerminado())) {
             EstadoJuegoDTO snapshot = construirEstadoDTO();
@@ -265,10 +281,10 @@ public class MotorJuego {
 
         contadorTicks++;
 
-        // 1. Procesar cola de acciones de los clientes
+        // 1. Procesar cola de acciones
         procesarAccionesEncoladas();
 
-        // 2. Actualizar temporizadores de jugadores (respawn, cooldown, escudo, consumibles)
+        // 2. Actualizar temporizadores de jugadores
         for (Jugador jugador : jugadores) {
             double cdDisparo = cooldownDisparoPrimario.getOrDefault(jugador.getId(), 0.0);
             if (cdDisparo > 0.0) {
@@ -278,7 +294,7 @@ public class MotorJuego {
             boolean reaparecio = jugador.actualizarRespawn(deltaTime);
             if (reaparecio) {
                 estadoVivoAnterior.put(jugador.getId(), true);
-                notificarEvento(jugador.getNombre() + " ha reaparecido en su base.");
+                notificarEvento("P" + jugador.getId() + " " + jugador.getNombre() + " reapareció en su Portal P" + jugador.getId() + ".");
             }
             jugador.actualizarCooldown(deltaTime);
             if (jugador instanceof Tanque) {
@@ -287,18 +303,17 @@ public class MotorJuego {
         }
         gestorConsumibles.actualizarEfectos(jugadores, deltaTime);
 
-        // 3. Actualizar Núcleo de Energía (generación periódica de cristales)
+        // 3. Núcleo de Energía
         mapa.actualizar();
 
-        // 4. Actualizar proyectiles y colisiones
+        // 4. Proyectiles y colisiones
         gestorColisiones.actualizarProyectiles(proyectiles, mapa, jugadores);
 
-        // 5. Actualizar Guardias IA (Patrullaje / Persecución / Colisiones)
+        // 5. Guardias IA Rinzler
         for (GuardiaIA guardia : guardias) {
             guardia.actualizar(mapa, jugadores, deltaTime);
         }
 
-        // En Modo Supervivencia, los guardias cercanos al núcleo (o la horda periódica) desgastan el Núcleo
         if (estrategiaVictoria.getTipoModo() == TipoModoJuego.SUPERVIVENCIA) {
             acumuladorAtaqueNucleo += deltaTime;
             if (acumuladorAtaqueNucleo >= INTERVALO_ATAQUE_NUCLEO_SUPERVIVENCIA) {
@@ -307,22 +322,31 @@ public class MotorJuego {
             }
         }
 
-        // 6. Detectar transiciones de muerte para notificar a la Estrategia de Victoria
+        // 6. Transiciones de eliminación
         for (Jugador jugador : jugadores) {
             boolean estabaVivo = estadoVivoAnterior.getOrDefault(jugador.getId(), true);
             if (estabaVivo && !jugador.isVivo()) {
                 estadoVivoAnterior.put(jugador.getId(), false);
                 estrategiaVictoria.registrarMuerteJugador(jugador);
-                notificarEvento(jugador.getNombre() + " fue eliminado (Respawn: 5s).");
+                notificarEvento("¡PROGRAMA ELIMINADO! P" + jugador.getId() + " " + jugador.getNombre() + " en respawn (5s).");
             }
         }
 
-        // 7. Recolección de cristales, consumibles y entrega en Zona de Escape
-        gestorColisiones.procesarRecoleccionCristales(jugadores, mapa);
-        gestorConsumibles.procesarRecoleccionTodos(jugadores);
+        // 7. Recolección de cristales y consumibles (con puntuación)
+        for (Jugador jugador : jugadores) {
+            Cristal recogido = gestorColisiones.procesarColisionJugadorCristal(jugador, mapa);
+            if (recogido != null) {
+                sumarPuntos(jugador.getId(), PTS_RECOGER_CRISTAL);
+            }
+            Consumible bonus = gestorConsumibles.procesarRecoleccion(jugador);
+            if (bonus != null) {
+                sumarPuntos(jugador.getId(), PTS_CONSUMIBLE);
+                notificarEvento("P" + jugador.getId() + " recogió " + bonus.getTipo().name() + " (+" + PTS_CONSUMIBLE + " pts).");
+            }
+        }
         procesarEntregasEnZonasDeEscape();
 
-        // 8. Evaluar condición de victoria (Patrón Strategy)
+        // 8. Evaluar condición de victoria
         ultimoResultado = estrategiaVictoria.evaluar(jugadores, deltaTime);
 
         EstadoJuegoDTO snapshot = construirEstadoDTO();
@@ -353,7 +377,6 @@ public class MotorJuego {
 
                 jugador.mover(accion.getDireccion(), mapa);
 
-                // Si el Tanque embistió y destruyó un bloque, puede aparecer un consumible
                 if (eraBloque && mapa.getCelda(destinoPrevX, destinoPrevY) == TipoCelda.PASILLO) {
                     gestorConsumibles.intentarGenerarAlRomperBloque(destinoPrevX, destinoPrevY);
                 }
@@ -375,7 +398,10 @@ public class MotorJuego {
                             proyectiles.add((Proyectil) e);
                         }
                     }
-                    notificarEvento(jugador.getNombre() + " activó su habilidad especial.");
+                    sumarPuntos(jugador.getId(), PTS_USAR_HABILIDAD);
+                    TipoHeroe tipo = FabricaHeroes.obtenerTipo(jugador);
+                    notificarEvento("P" + jugador.getId() + " " + tipo.getNombreClave()
+                            + " activó " + tipo.getNombrePoder() + " (+" + PTS_USAR_HABILIDAD + " pts)!");
                 }
             }
         }
@@ -392,8 +418,12 @@ public class MotorJuego {
                 int entregados = jugador.entregarCristales();
                 if (entregados > 0) {
                     estrategiaVictoria.registrarDeposito(jugador, entregados);
-                    notificarEvento(jugador.getNombre() + " depositó " + entregados
-                            + " cristal(es). Total: " + estrategiaVictoria.getCristalesDepositados(jugador.getId()));
+                    int ganancia = entregados * PTS_DEPOSITAR_CRISTAL;
+                    sumarPuntos(jugador.getId(), ganancia);
+                    int total = estrategiaVictoria.getCristalesDepositados(jugador.getId());
+                    int faltan = Math.max(0, estrategiaVictoria.getCristalesObjetivo() - total);
+                    notificarEvento("P" + jugador.getId() + " depositó " + entregados
+                            + " ♦ en Portal P" + jugador.getId() + " (+" + ganancia + " pts) • Faltan " + faltan + ".");
                 }
             }
         }
@@ -403,6 +433,7 @@ public class MotorJuego {
         EstadoJuegoDTO dto = new EstadoJuegoDTO();
         dto.tick = contadorTicks;
         dto.modoJuego = estrategiaVictoria.getTipoModo().name();
+        dto.escenario = escenarioActual.name();
         dto.enCurso = enCurso;
 
         ResultadoVictoria res = (ultimoResultado != null)
@@ -428,8 +459,9 @@ public class MotorJuego {
             EstadoJuegoDTO.JugadorDTO jdto = new EstadoJuegoDTO.JugadorDTO();
             jdto.id = j.getId();
             jdto.nombre = j.getNombre();
-            jdto.tipoHeroe = FabricaHeroes.obtenerTipo(j).name();
-            jdto.colorHex = coloresPersonalizados.getOrDefault(j.getId(), colorPorDefecto(j.getId()));
+            TipoHeroe tipo = FabricaHeroes.obtenerTipo(j);
+            jdto.tipoHeroe = tipo.name();
+            jdto.colorHex = coloresPersonalizados.getOrDefault(j.getId(), tipo.getColorTemaHex());
             jdto.x = j.getX();
             jdto.y = j.getY();
             jdto.direccion = j.getDireccion().name();
@@ -437,6 +469,7 @@ public class MotorJuego {
             jdto.hpMax = j.getHpMax();
             jdto.cristalesInventario = j.getCristalesInventario();
             jdto.cristalesDepositados = estrategiaVictoria.getCristalesDepositados(j.getId());
+            jdto.puntos = puntosPorJugador.getOrDefault(j.getId(), 0);
             jdto.nivelResplandor = j.getNivelResplandor();
             jdto.vivo = j.isVivo();
             jdto.enCooldown = j.isEnCooldown();
@@ -559,6 +592,10 @@ public class MotorJuego {
 
     public Mapa getMapa() {
         return mapa;
+    }
+
+    public TipoEscenario getEscenarioActual() {
+        return escenarioActual;
     }
 
     public List<Jugador> getJugadores() {

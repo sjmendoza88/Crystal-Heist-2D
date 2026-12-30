@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import modelo.entidades.Direccion;
 import modelo.entidades.Jugador;
 import modelo.fabrica.TipoHeroe;
+import modelo.mapa.TipoEscenario;
 import modelo.modos.TipoModoJuego;
 import modelo.motor.AccionJugador;
 import red.protocolo.Protocolo;
@@ -71,6 +72,12 @@ public class ManejadorCliente implements Runnable {
                 if (partes.length >= 2) {
                     TipoModoJuego modo = TipoModoJuego.desdeTexto(partes[1]);
                     servidor.cambiarModoJuego(modo);
+                }
+                break;
+            case Protocolo.CMD_CONFIG_ESCENARIO:
+                if (partes.length >= 2) {
+                    TipoEscenario esc = TipoEscenario.desdeTexto(partes[1]);
+                    servidor.cambiarEscenario(esc);
                 }
                 break;
             case Protocolo.CMD_INICIAR:

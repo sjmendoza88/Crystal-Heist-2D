@@ -23,6 +23,7 @@ public class EstadoJuegoDTO {
         public int hpMax;
         public int cristalesInventario;
         public int cristalesDepositados;
+        public int puntos;
         public double nivelResplandor;
         public boolean vivo;
         public boolean enCooldown;
@@ -66,6 +67,7 @@ public class EstadoJuegoDTO {
 
     public long tick;
     public String modoJuego;
+    public String escenario;
     public boolean enCurso;
     public boolean terminado;
     public int ganadorId;
@@ -102,6 +104,7 @@ public class EstadoJuegoDTO {
         StringBuilder sb = new StringBuilder(1024);
         sb.append(tick).append('|')
                 .append(limpiarTexto(modoJuego)).append('|')
+                .append(limpiarTexto(escenario != null ? escenario : "HIELO")).append('|')
                 .append(enCurso ? 1 : 0).append('|')
                 .append(terminado ? 1 : 0).append('|')
                 .append(ganadorId).append('|')
@@ -135,6 +138,7 @@ public class EstadoJuegoDTO {
                     .append(j.hpMax).append(',')
                     .append(j.cristalesInventario).append(',')
                     .append(j.cristalesDepositados).append(',')
+                    .append(j.puntos).append(',')
                     .append(String.format(Locale.US, "%.2f", j.nivelResplandor)).append(',')
                     .append(j.vivo ? 1 : 0).append(',')
                     .append(j.enCooldown ? 1 : 0).append(',')
@@ -206,33 +210,34 @@ public class EstadoJuegoDTO {
             return null;
         }
         String[] partes = payload.split("\\|", -1);
-        if (partes.length < 22) {
+        if (partes.length < 23) {
             return null;
         }
 
         EstadoJuegoDTO dto = new EstadoJuegoDTO();
         dto.tick = Long.parseLong(partes[0]);
         dto.modoJuego = partes[1];
-        dto.enCurso = "1".equals(partes[2]);
-        dto.terminado = "1".equals(partes[3]);
-        dto.ganadorId = Integer.parseInt(partes[4]);
-        dto.mensajeEstado = partes[5];
-        dto.enCuentaRegresiva = "1".equals(partes[6]);
-        dto.idLiderCuentaRegresiva = Integer.parseInt(partes[7]);
-        dto.tiempoCuentaRegresiva = Double.parseDouble(partes[8]);
-        dto.tiempoGlobalRestante = Double.parseDouble(partes[9]);
-        dto.hpNucleo = Integer.parseInt(partes[10]);
-        dto.hpNucleoMax = Integer.parseInt(partes[11]);
-        dto.cristalesObjetivo = Integer.parseInt(partes[12]);
-        dto.cristalesTotalesEquipo = Integer.parseInt(partes[13]);
-        dto.columnas = Integer.parseInt(partes[14]);
-        dto.filas = Integer.parseInt(partes[15]);
-        dto.mapaCodificado = partes[16];
+        dto.escenario = partes[2];
+        dto.enCurso = "1".equals(partes[3]);
+        dto.terminado = "1".equals(partes[4]);
+        dto.ganadorId = Integer.parseInt(partes[5]);
+        dto.mensajeEstado = partes[6];
+        dto.enCuentaRegresiva = "1".equals(partes[7]);
+        dto.idLiderCuentaRegresiva = Integer.parseInt(partes[8]);
+        dto.tiempoCuentaRegresiva = Double.parseDouble(partes[9]);
+        dto.tiempoGlobalRestante = Double.parseDouble(partes[10]);
+        dto.hpNucleo = Integer.parseInt(partes[11]);
+        dto.hpNucleoMax = Integer.parseInt(partes[12]);
+        dto.cristalesObjetivo = Integer.parseInt(partes[13]);
+        dto.cristalesTotalesEquipo = Integer.parseInt(partes[14]);
+        dto.columnas = Integer.parseInt(partes[15]);
+        dto.filas = Integer.parseInt(partes[16]);
+        dto.mapaCodificado = partes[17];
 
-        if (!partes[17].isEmpty()) {
-            for (String item : partes[17].split(";")) {
+        if (!partes[18].isEmpty()) {
+            for (String item : partes[18].split(";")) {
                 String[] f = item.split(",", -1);
-                if (f.length >= 20) {
+                if (f.length >= 21) {
                     JugadorDTO j = new JugadorDTO();
                     j.id = Integer.parseInt(f[0]);
                     j.nombre = f[1];
@@ -245,22 +250,23 @@ public class EstadoJuegoDTO {
                     j.hpMax = Integer.parseInt(f[8]);
                     j.cristalesInventario = Integer.parseInt(f[9]);
                     j.cristalesDepositados = Integer.parseInt(f[10]);
-                    j.nivelResplandor = Double.parseDouble(f[11]);
-                    j.vivo = "1".equals(f[12]);
-                    j.enCooldown = "1".equals(f[13]);
-                    j.tiempoCooldown = Double.parseDouble(f[14]);
-                    j.tiempoRespawn = Double.parseDouble(f[15]);
-                    j.escudoActivo = "1".equals(f[16]);
-                    j.propulsorActivo = "1".equals(f[17]);
-                    j.supercargadorActivo = "1".equals(f[18]);
-                    j.camuflajeActivo = "1".equals(f[19]);
+                    j.puntos = Integer.parseInt(f[11]);
+                    j.nivelResplandor = Double.parseDouble(f[12]);
+                    j.vivo = "1".equals(f[13]);
+                    j.enCooldown = "1".equals(f[14]);
+                    j.tiempoCooldown = Double.parseDouble(f[15]);
+                    j.tiempoRespawn = Double.parseDouble(f[16]);
+                    j.escudoActivo = "1".equals(f[17]);
+                    j.propulsorActivo = "1".equals(f[18]);
+                    j.supercargadorActivo = "1".equals(f[19]);
+                    j.camuflajeActivo = "1".equals(f[20]);
                     dto.jugadores.add(j);
                 }
             }
         }
 
-        if (!partes[18].isEmpty()) {
-            for (String item : partes[18].split(";")) {
+        if (!partes[19].isEmpty()) {
+            for (String item : partes[19].split(";")) {
                 String[] f = item.split(",", -1);
                 if (f.length >= 6) {
                     GuardiaDTO g = new GuardiaDTO();
@@ -275,8 +281,8 @@ public class EstadoJuegoDTO {
             }
         }
 
-        if (!partes[19].isEmpty()) {
-            for (String item : partes[19].split(";")) {
+        if (!partes[20].isEmpty()) {
+            for (String item : partes[20].split(";")) {
                 String[] f = item.split(",", -1);
                 if (f.length >= 5) {
                     ProyectilDTO p = new ProyectilDTO();
@@ -290,8 +296,8 @@ public class EstadoJuegoDTO {
             }
         }
 
-        if (!partes[20].isEmpty()) {
-            for (String item : partes[20].split(";")) {
+        if (!partes[21].isEmpty()) {
+            for (String item : partes[21].split(";")) {
                 String[] f = item.split(",", -1);
                 if (f.length >= 3) {
                     CristalDTO c = new CristalDTO();
@@ -303,8 +309,8 @@ public class EstadoJuegoDTO {
             }
         }
 
-        if (!partes[21].isEmpty()) {
-            for (String item : partes[21].split(";")) {
+        if (!partes[22].isEmpty()) {
+            for (String item : partes[22].split(";")) {
                 String[] f = item.split(",", -1);
                 if (f.length >= 4) {
                     ConsumibleDTO c = new ConsumibleDTO();

@@ -13,6 +13,7 @@ public final class Protocolo {
     public static final String CMD_UNIRSE = "UNIRSE";
     public static final String CMD_ACCION = "ACCION";
     public static final String CMD_CONFIG_MODO = "CONFIG_MODO";
+    public static final String CMD_CONFIG_ESCENARIO = "CONFIG_ESCENARIO";
     public static final String CMD_INICIAR = "INICIAR_PARTIDA";
     public static final String CMD_REINICIAR = "REINICIAR_PARTIDA";
     public static final String CMD_SALIR = "SALIR";

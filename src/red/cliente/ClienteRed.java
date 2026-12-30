@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import modelo.entidades.Direccion;
 import modelo.fabrica.TipoHeroe;
+import modelo.mapa.TipoEscenario;
 import modelo.modos.TipoModoJuego;
 import red.protocolo.EstadoJuegoDTO;
 import red.protocolo.Protocolo;
@@ -150,6 +151,12 @@ public class ClienteRed {
     public void enviarConfigModo(TipoModoJuego modo) {
         if (modo != null) {
             enviar(Protocolo.CMD_CONFIG_MODO + "|" + modo.name());
+        }
+    }
+
+    public void enviarConfigEscenario(TipoEscenario escenario) {
+        if (escenario != null) {
+            enviar(Protocolo.CMD_CONFIG_ESCENARIO + "|" + escenario.name());
         }
     }
 

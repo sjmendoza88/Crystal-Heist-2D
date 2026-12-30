@@ -14,6 +14,7 @@ public class Mapa {
     public static final int COLUMNAS = 21;
     public static final int FILAS = 15;
 
+    private final TipoEscenario escenario;
     private final TipoCelda[][] matriz;
     private NucleoEnergia nucleoEnergia;
     private final List<Cristal> cristales;
@@ -23,43 +24,35 @@ public class Mapa {
     private Point spawnZ3;
 
     /**
-     * Construye el mapa e inicializa el laberinto simétrico, el Núcleo de Energía
-     * y los puntos de aparición (Spawn Points) asociados a cada Zona de Escape.
+     * Construye el mapa por defecto (Estación Criogénica - Hielo, simétrico).
      */
     public Mapa() {
+        this(TipoEscenario.HIELO);
+    }
+
+    /**
+     * Construye el mapa cargando el diseño único del escenario seleccionado
+     * (HIELO = Fácil, DESIERTO = Medio, FUEGO = Difícil).
+     */
+    public Mapa(TipoEscenario escenario) {
+        this.escenario = (escenario != null) ? escenario : TipoEscenario.HIELO;
         this.matriz = new TipoCelda[FILAS][COLUMNAS];
         this.cristales = new ArrayList<>();
         inicializarLaberinto();
     }
 
     /**
-     * Carga el diseño simétrico del laberinto en la matriz:
+     * Carga el diseño del laberinto correspondiente al escenario seleccionado:
      * '#' = Muro fijo
      * '.' = Pasillo
      * 'B' = Bloque destructible
-     * 'N' = Núcleo de Energía (centro exacto: columna 10, fila 7)
-     * '1' = Zona de Escape Z1 / Spawn P1 (extremo superior)
-     * '2' = Zona de Escape Z2 / Spawn P2 (extremo izquierdo)
-     * '3' = Zona de Escape Z3 / Spawn P3 (extremo derecho)
+     * 'N' = Núcleo de Energía
+     * '1' = Portal de Escape P1
+     * '2' = Portal de Escape P2
+     * '3' = Portal de Escape P3
      */
     private void inicializarLaberinto() {
-        String[] plantilla = {
-            "#####################",
-            "#.........1.........#",
-            "#.###.B##...##B.###.#",
-            "#.#...B.......B...#.#",
-            "#.B.##B.#####.B##.B.#",
-            "#.....#.......#.....#",
-            "#.###.B..B.B..B.###.#",
-            "#2....B...N...B....3#",
-            "#.###.B..B.B..B.###.#",
-            "#.....#.......#.....#",
-            "#.B.##B.#####.B##.B.#",
-            "#.#...B.......B...#.#",
-            "#.###.B##...##B.###.#",
-            "#...................#",
-            "#####################"
-        };
+        String[] plantilla = obtenerPlantillaEscenario(escenario);
 
         for (int fila = 0; fila < FILAS; fila++) {
             String linea = plantilla[fila];
@@ -89,6 +82,73 @@ public class Mapa {
                 }
             }
         }
+    }
+
+    /**
+     * Devuelve la plantilla 21x15 única correspondiente a cada escenario/dificultad.
+     */
+    private String[] obtenerPlantillaEscenario(TipoEscenario tipo) {
+        if (tipo == TipoEscenario.DESIERTO) {
+            // Cañón asimétrico en S + Oasis SO, Reactor (N) arriba-derecha en (16, 3)
+            return new String[]{
+                "#####################",
+                "#2.....#............#",
+                "#..##..#.BBB..#..B..#",
+                "#..##..#......#.N...#",
+                "#..##..#####..#.BB..#",
+                "#.............#.....#",
+                "######.###.B..#.##..#",
+                "#......#...B....##.3#",
+                "#..BB..#...######...#",
+                "#......#...B....#...#",
+                "#.####.###.B.##.#.B.#",
+                "#....B.......##.....#",
+                "#..B...#####.##.BBB.#",
+                "#1.....B............#",
+                "#####################"
+            };
+        } else if (tipo == TipoEscenario.FUEGO) {
+            // Fortaleza Volcánica asimétrica, Reactor (N) atrincherado abajo-izquierda en (4, 11)
+            return new String[]{
+                "#####################",
+                "#1........#........2#",
+                "#.#####.#.#.#.#####.#",
+                "#.#..B..#...#..B..#.#",
+                "#.#.###.#####.###.#.#",
+                "#...B...........B...#",
+                "#.#####.#####.#####.#",
+                "#.....B.......B.....#",
+                "#.#####.#.###.#####.#",
+                "#.#...B.#...#...B.#.#",
+                "#.#.#####.###.###.#.#",
+                "#.#.N...B.#.......#.#",
+                "#.#..B..#.##.###..#.#",
+                "#.......#..........3#",
+                "#####################"
+            };
+        }
+        // HIELO (Fácil): laberinto simétrico original con Reactor en el centro exacto (10, 7)
+        return new String[]{
+            "#####################",
+            "#.........1.........#",
+            "#.###.B##...##B.###.#",
+            "#.#...B.......B...#.#",
+            "#.B.##B.#####.B##.B.#",
+            "#.....#.......#.....#",
+            "#.###.B..B.B..B.###.#",
+            "#2....B...N...B....3#",
+            "#.###.B..B.B..B.###.#",
+            "#.....#.......#.....#",
+            "#.B.##B.#####.B##.B.#",
+            "#.#...B.......B...#.#",
+            "#.###.B##...##B.###.#",
+            "#...................#",
+            "#####################"
+        };
+    }
+
+    public TipoEscenario getEscenario() {
+        return escenario;
     }
 
     /**

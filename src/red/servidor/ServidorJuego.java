@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import modelo.entidades.Jugador;
 import modelo.fabrica.TipoHeroe;
+import modelo.mapa.TipoEscenario;
 import modelo.modos.ResultadoVictoria;
 import modelo.modos.TipoModoJuego;
 import modelo.motor.MotorJuego;
@@ -33,12 +34,16 @@ public class ServidorJuego implements ObservadorPartida {
     private volatile boolean silencioso;
 
     public ServidorJuego() {
-        this(Protocolo.PUERTO_DEFECTO, TipoModoJuego.EXTRACCION, true);
+        this(Protocolo.PUERTO_DEFECTO, TipoModoJuego.EXTRACCION, TipoEscenario.HIELO, true);
     }
 
     public ServidorJuego(int puerto, TipoModoJuego modoInicial, boolean autoIniciarConTres) {
+        this(puerto, modoInicial, TipoEscenario.HIELO, autoIniciarConTres);
+    }
+
+    public ServidorJuego(int puerto, TipoModoJuego modoInicial, TipoEscenario escenarioInicial, boolean autoIniciarConTres) {
         this.puertoConfigurado = puerto;
-        this.motor = new MotorJuego(modoInicial);
+        this.motor = new MotorJuego(modoInicial, escenarioInicial);
         this.motor.agregarObservador(this);
         this.clientes = new CopyOnWriteArrayList<>();
         this.autoIniciarConTres = autoIniciarConTres;
@@ -125,6 +130,15 @@ public class ServidorJuego implements ObservadorPartida {
             motor.configurarModo(modo);
             motor.reiniciarEntorno();
             difundir(Protocolo.MSG_EVENTO + "|Modo cambiado a " + modo.getNombreMostrar());
+            difundir(Protocolo.MSG_ESTADO + "|" + motor.construirEstadoDTO().serializar());
+        }
+    }
+
+    public synchronized void cambiarEscenario(TipoEscenario escenario) {
+        if (!motor.isEnCurso()) {
+            motor.configurarEscenario(escenario);
+            motor.reiniciarEntorno();
+            difundir(Protocolo.MSG_EVENTO + "|Escenario cambiado a " + escenario.getNombreMostrar());
             difundir(Protocolo.MSG_ESTADO + "|" + motor.construirEstadoDTO().serializar());
         }
     }

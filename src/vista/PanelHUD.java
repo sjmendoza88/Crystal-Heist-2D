@@ -5,7 +5,10 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.GridLayout;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
+import java.util.List;
 import java.util.Locale;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -16,12 +19,13 @@ import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import modelo.fabrica.TipoHeroe;
 import red.protocolo.EstadoJuegoDTO;
 
 /**
- * Panel lateral de Interfaz de Usuario (HUD) de Crystal Heist 2D.
- * Muestra información del modo, barras de salud, cristales, cooldown de habilidad,
- * bonus temporales activos, marcador de los 3 jugadores y bitácora de eventos.
+ * Panel lateral de Interfaz de Usuario (HUD) estilo TRON de Crystal Heist 2D.
+ * Muestra estado de la partida, tarjeta detallada del héroe local,
+ * clasificación ordenada en vivo con barras de progreso y bitácora de La Red.
  */
 public class PanelHUD extends JPanel {
 
@@ -31,9 +35,8 @@ public class PanelHUD extends JPanel {
         void onVolverMenu();
     }
 
-    private final JLabel lblModo;
-    private final JLabel lblObjetivo;
     private final JLabel lblAlerta;
+    private final JLabel lblTiempoCoop;
     private final JProgressBar barraNucleo;
 
     private final JLabel lblMiHeroe;
@@ -50,9 +53,9 @@ public class PanelHUD extends JPanel {
     private final JButton btnReiniciar;
 
     public PanelHUD(AccionesHUD acciones) {
-        setPreferredSize(new Dimension(285, 630));
-        setBackground(EstilosUI.PANEL_SUPERFICIE);
-        setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, EstilosUI.PANEL_BORDE));
+        setPreferredSize(new Dimension(292, 630));
+        setBackground(new Color(10, 17, 30));
+        setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, new Color(0, 229, 255, 70)));
         setLayout(new BorderLayout(0, 8));
 
         this.ultimosEventos = new ArrayDeque<>();
@@ -60,27 +63,25 @@ public class PanelHUD extends JPanel {
         JPanel contenido = new JPanel();
         contenido.setOpaque(false);
         contenido.setLayout(new BoxLayout(contenido, BoxLayout.Y_AXIS));
-        contenido.setBorder(BorderFactory.createEmptyBorder(12, 12, 8, 12));
+        contenido.setBorder(BorderFactory.createEmptyBorder(10, 12, 8, 12));
 
-        // 1. Sección Modo y Objetivo
-        JPanel secModo = crearSeccion("ESTADO DE PARTIDA");
-        lblModo = crearEtiqueta("Modo: Extracción", EstilosUI.CIAN_CRISTAL, true);
-        lblObjetivo = crearEtiqueta("Objetivo: 10 cristales", EstilosUI.TEXTO_PRINCIPAL, false);
-        lblAlerta = crearEtiqueta("Esperando inicio...", EstilosUI.ORO_NUCLEO, true);
+        // 1. Estado del Servidor / Cooperativo
+        JPanel secModo = crearSeccion("CONTROL DE LA RED");
+        lblAlerta = crearEtiqueta("Esperando jugadores...", EstilosUI.ORO_NUCLEO, true);
+        lblTiempoCoop = crearEtiqueta("Meta: deposita cristales en tu Portal", EstilosUI.TEXTO_SECUNDARIO, false);
         barraNucleo = crearBarra(EstilosUI.ORO_NUCLEO);
         barraNucleo.setVisible(false);
 
-        secModo.add(lblModo);
-        secModo.add(lblObjetivo);
         secModo.add(lblAlerta);
+        secModo.add(lblTiempoCoop);
         secModo.add(Box.createVerticalStrut(4));
         secModo.add(barraNucleo);
 
-        // 2. Sección Mi Héroe
-        JPanel secHeroe = crearSeccion("MI HÉROE");
-        lblMiHeroe = crearEtiqueta("Conectando...", EstilosUI.TEXTO_PRINCIPAL, true);
+        // 2. Tarjeta de Mi Héroe
+        JPanel secHeroe = crearSeccion("MI PROGRAMA");
+        lblMiHeroe = crearEtiqueta("Conectando...", EstilosUI.CIAN_CRISTAL, true);
         barraHp = crearBarra(EstilosUI.VERDE_SALUD);
-        lblCristales = crearEtiqueta("Mochila: 0 | Depositados: 0", EstilosUI.CIAN_CRISTAL, true);
+        lblCristales = crearEtiqueta("Puntos: 0 | Mochila: 0 ♦", EstilosUI.ORO_NUCLEO, true);
         barraCooldown = crearBarra(EstilosUI.AZUL_TIRADOR);
         lblBuffs = crearEtiqueta("Bonus: Ninguno", EstilosUI.TEXTO_SECUNDARIO, false);
 
@@ -94,26 +95,26 @@ public class PanelHUD extends JPanel {
         secHeroe.add(Box.createVerticalStrut(4));
         secHeroe.add(lblBuffs);
 
-        // 3. Sección Marcador de Jugadores
-        JPanel secMarcador = crearSeccion("JUGADORES (3 MAX)");
+        // 3. Clasificación en vivo (quién va ganando)
+        JPanel secMarcador = crearSeccion("CLASIFICACIÓN EN VIVO");
         panelMarcador = new JPanel();
         panelMarcador.setOpaque(false);
         panelMarcador.setLayout(new BoxLayout(panelMarcador, BoxLayout.Y_AXIS));
         secMarcador.add(panelMarcador);
 
-        // 4. Sección Eventos
-        JPanel secEventos = crearSeccion("EVENTOS EN VIVO");
+        // 4. Bitácora de eventos TRON
+        JPanel secEventos = crearSeccion("REGISTRO DE LA RED");
         txtEventos = new JTextArea(6, 20);
         txtEventos.setEditable(false);
         txtEventos.setLineWrap(true);
         txtEventos.setWrapStyleWord(true);
-        txtEventos.setBackground(EstilosUI.FONDO_OSCURO);
-        txtEventos.setForeground(EstilosUI.TEXTO_SECUNDARIO);
+        txtEventos.setBackground(new Color(5, 9, 18));
+        txtEventos.setForeground(new Color(148, 210, 235));
         txtEventos.setFont(EstilosUI.FUENTE_PEQUENA);
         txtEventos.setFocusable(false);
         JScrollPane scroll = new JScrollPane(txtEventos);
         scroll.setBorder(BorderFactory.createLineBorder(EstilosUI.PANEL_BORDE));
-        scroll.setPreferredSize(new Dimension(250, 115));
+        scroll.setPreferredSize(new Dimension(256, 118));
         secEventos.add(scroll);
 
         contenido.add(secModo);
@@ -151,15 +152,18 @@ public class PanelHUD extends JPanel {
 
     private JPanel crearSeccion(String titulo) {
         JPanel panel = new JPanel();
-        panel.setBackground(EstilosUI.FONDO_OSCURO);
-        panel.setBorder(EstilosUI.crearBordeTarjeta());
+        panel.setBackground(new Color(6, 11, 22));
+        panel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(0, 229, 255, 55), 1),
+                BorderFactory.createEmptyBorder(9, 10, 9, 10)
+        ));
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
         panel.setAlignmentX(LEFT_ALIGNMENT);
-        panel.setMaximumSize(new Dimension(270, 260));
+        panel.setMaximumSize(new Dimension(276, 260));
 
         JLabel lbl = new JLabel(titulo);
         lbl.setFont(EstilosUI.FUENTE_PEQUENA);
-        lbl.setForeground(EstilosUI.TEXTO_SECUNDARIO);
+        lbl.setForeground(EstilosUI.CIAN_CRISTAL);
         lbl.setAlignmentX(LEFT_ALIGNMENT);
         panel.add(lbl);
         panel.add(Box.createVerticalStrut(4));
@@ -181,7 +185,7 @@ public class PanelHUD extends JPanel {
         barra.setBackground(EstilosUI.PANEL_SUPERFICIE);
         barra.setFont(EstilosUI.FUENTE_PEQUENA);
         barra.setAlignmentX(LEFT_ALIGNMENT);
-        barra.setMaximumSize(new Dimension(245, 20));
+        barra.setMaximumSize(new Dimension(252, 20));
         return barra;
     }
 
@@ -191,19 +195,16 @@ public class PanelHUD extends JPanel {
         }
 
         boolean esCoop = "SUPERVIVENCIA".equalsIgnoreCase(estado.modoJuego);
-        lblModo.setText(esCoop ? "Modo: Supervivencia (Coop)" : "Modo: Extracción (PvP)");
-
         if (esCoop) {
             int mins = (int) (estado.tiempoGlobalRestante / 60);
             int segs = (int) (estado.tiempoGlobalRestante % 60);
-            lblObjetivo.setText(String.format(Locale.US, "Equipo: %d/%d ♦ | Tiempo: %02d:%02d",
-                    estado.cristalesTotalesEquipo, estado.cristalesObjetivo, mins, segs));
+            lblTiempoCoop.setText(String.format(Locale.US, "Tiempo restante: %02d:%02d", mins, segs));
             barraNucleo.setVisible(true);
             barraNucleo.setMaximum(estado.hpNucleoMax);
             barraNucleo.setValue(estado.hpNucleo);
-            barraNucleo.setString("Núcleo HP: " + estado.hpNucleo + "/" + estado.hpNucleoMax);
+            barraNucleo.setString("Reactor HP: " + estado.hpNucleo + "/" + estado.hpNucleoMax);
         } else {
-            lblObjetivo.setText("Meta: " + estado.cristalesObjetivo + " cristales en tu Zona");
+            lblTiempoCoop.setText("Deposita " + estado.cristalesObjetivo + " ♦ en tu Portal P" + Math.max(1, miJugadorId));
             barraNucleo.setVisible(false);
         }
 
@@ -218,26 +219,32 @@ public class PanelHUD extends JPanel {
                     estado.idLiderCuentaRegresiva, estado.tiempoCuentaRegresiva));
             lblAlerta.setForeground(EstilosUI.ROJO_ALERTA);
         } else {
-            lblAlerta.setText("En combate • Tick " + estado.tick);
+            lblAlerta.setText("En línea • Tick " + estado.tick);
             lblAlerta.setForeground(EstilosUI.VERDE_SALUD);
         }
 
         btnIniciar.setEnabled(!estado.enCurso && !estado.terminado);
 
-        // Actualizar tarjeta del jugador local y marcador global
+        // Clasificación ordenada por cristales depositados y luego por puntos
+        List<EstadoJuegoDTO.JugadorDTO> ordenados = new ArrayList<>(estado.jugadores);
+        ordenados.sort(Comparator.comparingInt((EstadoJuegoDTO.JugadorDTO j) -> j.cristalesDepositados)
+                .thenComparingInt(j -> j.puntos)
+                .reversed());
+
         panelMarcador.removeAll();
         EstadoJuegoDTO.JugadorDTO mio = null;
+        int objetivo = Math.max(1, estado.cristalesObjetivo);
 
-        for (EstadoJuegoDTO.JugadorDTO j : estado.jugadores) {
+        for (int idx = 0; idx < ordenados.size(); idx++) {
+            EstadoJuegoDTO.JugadorDTO j = ordenados.get(idx);
             if (j.id == miJugadorId) {
                 mio = j;
             }
-            String estadoTxt = j.vivo
-                    ? ("HP " + j.hp + "/" + j.hpMax)
-                    : String.format(Locale.US, "RESPAWN %.1fs", j.tiempoRespawn);
-            String linea = String.format("P%d %s (%s) • ♦%d/%d • %s",
-                    j.id, j.nombre, abreviarHeroe(j.tipoHeroe),
-                    j.cristalesInventario, j.cristalesDepositados, estadoTxt);
+            TipoHeroe tipo = TipoHeroe.desdeTexto(j.tipoHeroe);
+            String estadoTxt = j.vivo ? ("HP " + j.hp) : String.format(Locale.US, "RESP %.1fs", j.tiempoRespawn);
+            String linea = String.format(Locale.US, "%d. P%d %s (%s) • %d/%d ♦ • %dp",
+                    idx + 1, j.id, j.nombre, tipo.getNombreClave(),
+                    j.cristalesDepositados, objetivo, j.puntos);
 
             JLabel item = new JLabel(linea);
             item.setFont(j.id == miJugadorId ? EstilosUI.FUENTE_MONO : EstilosUI.FUENTE_PEQUENA);
@@ -246,12 +253,25 @@ public class PanelHUD extends JPanel {
                     : EstilosUI.TEXTO_PRINCIPAL);
             item.setAlignmentX(LEFT_ALIGNMENT);
             panelMarcador.add(item);
+
+            JProgressBar mini = new JProgressBar(0, objetivo);
+            mini.setValue(Math.min(objetivo, j.cristalesDepositados));
+            mini.setForeground(EstilosUI.parsearColorHex(j.colorHex, EstilosUI.CIAN_CRISTAL));
+            mini.setBackground(new Color(22, 33, 52));
+            mini.setStringPainted(true);
+            mini.setString(estadoTxt + (j.cristalesInventario > 0 ? " | Mochila ♦" + j.cristalesInventario : ""));
+            mini.setFont(new java.awt.Font("Monospaced", java.awt.Font.PLAIN, 9));
+            mini.setMaximumSize(new Dimension(250, 14));
+            mini.setAlignmentX(LEFT_ALIGNMENT);
+            panelMarcador.add(mini);
+            panelMarcador.add(Box.createVerticalStrut(4));
         }
         panelMarcador.revalidate();
         panelMarcador.repaint();
 
         if (mio != null) {
-            lblMiHeroe.setText("P" + mio.id + " " + mio.nombre + " [" + mio.tipoHeroe + "]");
+            TipoHeroe miTipo = TipoHeroe.desdeTexto(mio.tipoHeroe);
+            lblMiHeroe.setText("P" + mio.id + " " + mio.nombre + " [" + miTipo.getNombreClave() + "]");
             barraHp.setMaximum(mio.hpMax);
             barraHp.setValue(mio.hp);
             barraHp.setString(mio.vivo
@@ -259,39 +279,40 @@ public class PanelHUD extends JPanel {
                     : String.format(Locale.US, "RESPAWN EN %.1fs", mio.tiempoRespawn));
             barraHp.setForeground(mio.hp > mio.hpMax * 0.35 ? EstilosUI.VERDE_SALUD : EstilosUI.ROJO_ALERTA);
 
-            lblCristales.setText("Mochila: " + mio.cristalesInventario
-                    + " ♦  |  Depositados: " + mio.cristalesDepositados + "/" + estado.cristalesObjetivo);
+            int faltan = Math.max(0, objetivo - mio.cristalesDepositados);
+            lblCristales.setText(String.format(Locale.US, "%d PTS • Faltan %d ♦ • Brillo %.1f",
+                    mio.puntos, faltan, mio.nivelResplandor));
 
             if (mio.supercargadorActivo) {
                 barraCooldown.setValue(100);
                 barraCooldown.setForeground(EstilosUI.CIAN_CRISTAL);
-                barraCooldown.setString("HABILIDAD [E]: ¡SUPERCARGADA!");
+                barraCooldown.setString(miTipo.getNombrePoder() + " [E]: ¡SIN CD!");
             } else if (!mio.enCooldown) {
                 barraCooldown.setValue(100);
                 barraCooldown.setForeground(EstilosUI.VERDE_SALUD);
-                barraCooldown.setString("HABILIDAD [E]: ¡LISTA!");
+                barraCooldown.setString("PODER [E]: ¡LISTO!");
             } else {
-                int pct = Math.max(0, Math.min(100, (int) ((1.0 - mio.tiempoCooldown / 8.0) * 100)));
+                int pct = Math.max(0, Math.min(100, (int) ((1.0 - mio.tiempoCooldown / miTipo.getCooldownSegundos()) * 100)));
                 barraCooldown.setValue(pct);
                 barraCooldown.setForeground(EstilosUI.AZUL_TIRADOR);
-                barraCooldown.setString(String.format(Locale.US, "Recargando: %.1fs", mio.tiempoCooldown));
+                barraCooldown.setString(String.format(Locale.US, "Recargando poder: %.1fs", mio.tiempoCooldown));
             }
 
             StringBuilder buffs = new StringBuilder();
             if (mio.escudoActivo) {
-                buffs.append("[ESCUDO] ");
+                buffs.append("[BÓVEDA HEX] ");
             }
             if (mio.propulsorActivo) {
-                buffs.append("[VELOCIDAD] ");
+                buffs.append("[PROPULSOR] ");
             }
             if (mio.supercargadorActivo) {
-                buffs.append("[SIN CD] ");
+                buffs.append("[SUPERCARGA] ");
             }
             if (mio.camuflajeActivo) {
                 buffs.append("[CAMUFLAJE] ");
             }
             if (buffs.length() == 0) {
-                lblBuffs.setText("Bonus: Ninguno  |  Brillo: " + String.format(Locale.US, "%.1f", mio.nivelResplandor));
+                lblBuffs.setText("Bonus activos: Ninguno");
                 lblBuffs.setForeground(EstilosUI.TEXTO_SECUNDARIO);
             } else {
                 lblBuffs.setText("Activos: " + buffs.toString().trim());
@@ -300,22 +321,12 @@ public class PanelHUD extends JPanel {
         }
     }
 
-    private String abreviarHeroe(String tipo) {
-        if ("TANQUE".equalsIgnoreCase(tipo)) {
-            return "TNK";
-        }
-        if ("SABOTEADOR".equalsIgnoreCase(tipo)) {
-            return "SAB";
-        }
-        return "TIR";
-    }
-
     public void agregarEvento(String mensaje) {
         if (mensaje == null || mensaje.trim().isEmpty()) {
             return;
         }
-        ultimosEventos.addFirst("• " + mensaje);
-        while (ultimosEventos.size() > 14) {
+        ultimosEventos.addFirst("> " + mensaje);
+        while (ultimosEventos.size() > 16) {
             ultimosEventos.removeLast();
         }
         StringBuilder sb = new StringBuilder();

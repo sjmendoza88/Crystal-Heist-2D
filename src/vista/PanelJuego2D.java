@@ -9,20 +9,31 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Point;
 import java.awt.Polygon;
 import java.awt.RadialGradientPaint;
 import java.awt.RenderingHints;
+import java.awt.geom.Arc2D;
 import java.awt.geom.Area;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import javax.swing.JPanel;
+import modelo.mapa.TipoEscenario;
 import red.protocolo.EstadoJuegoDTO;
 
 /**
- * Lienzo principal 2D (vista top-down) de Crystal Heist 2D.
- * Renderiza el laberinto, el Núcleo de Energía, las Zonas de Escape, cristales,
- * consumibles, proyectiles, Guardias IA, héroes, resplandor progresivo y camuflaje/niebla.
+ * Lienzo 2D principal (vista top-down) de Crystal Heist 2D — Edición Era TRON.
+ * Renderiza los 3 escenarios temáticos:
+ * - HIELO (Fácil): bloques de hielo ultra-translúcidos y fragmentos de hielo destructibles.
+ * - DESIERTO (Medio): muros de arena dorada con ondas de viento y cajas de expedición.
+ * - FUEGO (Difícil): columnas con llamas vivas animadas y rocas volcánicas agrietadas.
+ * Incluye portales teletransportadores etiquetados P1, P2 y P3, sprites pixel-art
+ * estilizados (Daft Gold, Daft Silver, Sam Flynn y Rinzler) y poderes temáticos TRON.
  */
 public class PanelJuego2D extends JPanel {
 
@@ -56,50 +67,133 @@ public class PanelJuego2D extends JPanel {
         g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
         if (estadoActual == null || estadoActual.mapaCodificado == null || estadoActual.mapaCodificado.isEmpty()) {
-            dibujarMensajeCentrado(g2, "Conectando con el servidor de Crystal Heist 2D...", EstilosUI.CIAN_CRISTAL);
+            dibujarMensajeCentrado(g2, "Sincronizando con La Red de Crystal Heist 2D...", EstilosUI.CIAN_CRISTAL);
             g2.dispose();
             return;
         }
 
+        TipoEscenario escenario = TipoEscenario.desdeTexto(estadoActual.escenario);
         int cols = estadoActual.columnas > 0 ? estadoActual.columnas : COLUMNAS_DEFECTO;
         int filas = estadoActual.filas > 0 ? estadoActual.filas : FILAS_DEFECTO;
 
-        int tile = Math.max(20, Math.min(getWidth() / cols, getHeight() / filas));
-        int offsetX = (getWidth() - cols * tile) / 2;
-        int offsetY = (getHeight() - filas * tile) / 2;
+        int tile = Math.max(22, Math.min(getWidth() / cols, getHeight() / filas));
+        int ox = (getWidth() - cols * tile) / 2;
+        int oy = (getHeight() - filas * tile) / 2;
+        double pulso = 0.5 + 0.5 * Math.sin(frameAnimacion * 0.22);
 
-        double pulso = 0.5 + 0.5 * Math.sin(frameAnimacion * 0.25);
+        // 1. Fondo exterior del bioma
+        dibujarFondoExterior(g2, escenario);
 
-        // 1. Mapa base (pasillos, muros, bloques, zonas de escape y núcleo)
-        dibujarMapa(g2, cols, filas, tile, offsetX, offsetY, pulso);
+        // 2. Suelo base + cables energéticos TRON conectando Portales P1/P2/P3 al Reactor
+        Point posNucleo = buscarPosicionChar(estadoActual.mapaCodificado, cols, filas, 'N');
+        List<Point> posPortales = buscarPortales(estadoActual.mapaCodificado, cols, filas);
+        dibujarSueloBase(g2, cols, filas, tile, ox, oy, escenario);
+        dibujarCablesEnergeticos(g2, posNucleo, posPortales, tile, ox, oy, escenario, pulso);
 
-        // 2. Cristales en el suelo y Consumibles
-        dibujarCristales(g2, tile, offsetX, offsetY, pulso);
-        dibujarConsumibles(g2, tile, offsetX, offsetY, pulso);
+        // 3. Muros temáticos (#), Bloques destructibles (B), Estelas Light-Ribbon (T), Portales P1/P2/P3 y Reactor (N)
+        dibujarElementosMapa(g2, cols, filas, tile, ox, oy, escenario, pulso);
 
-        // 3. Proyectiles
-        dibujarProyectiles(g2, tile, offsetX, offsetY);
+        // 4. Cristales en el suelo y Consumibles
+        dibujarCristales(g2, tile, ox, oy, pulso);
+        dibujarConsumibles(g2, tile, ox, oy, pulso);
 
-        // 4. Guardias IA
-        dibujarGuardias(g2, tile, offsetX, offsetY, pulso);
+        // 5. Proyectiles (Discos de luz perforantes y pulsos primarios)
+        dibujarProyectiles(g2, tile, ox, oy);
 
-        // 5. Resplandor atmosférico de jugadores con cristales + Jugadores
-        dibujarResplandoresJugadores(g2, tile, offsetX, offsetY, pulso);
-        dibujarJugadores(g2, tile, offsetX, offsetY);
+        // 6. Guardias IA Rinzler (con escáner láser)
+        dibujarGuardias(g2, tile, ox, oy, pulso);
 
-        // 6. Niebla de guerra suave (respetando visión propia, núcleo y brillo de cristales)
-        dibujarNieblaDeGuerra(g2, cols, filas, tile, offsetX, offsetY);
+        // 7. Resplandores por cristales + Héroes Pixel-Art (Daft Gold, Daft Silver, Sam Flynn)
+        dibujarResplandoresJugadores(g2, tile, ox, oy, pulso);
+        dibujarJugadores(g2, tile, ox, oy, pulso);
 
-        // 7. Re-dibujar resplandores intensos y barras de jugadores visibles sobre la niebla
-        dibujarEtiquetasSobreNiebla(g2, tile, offsetX, offsetY);
+        // 8. Partículas ambientales del bioma (nieve / arena / brasas)
+        dibujarParticulasBioma(g2, ox, oy, cols * tile, filas * tile, escenario);
 
-        // 8. Banners de estado (Sala de espera, Cuenta regresiva final o Fin de partida)
+        // 9. Niebla de guerra suave adaptada al escenario
+        dibujarNieblaDeGuerra(g2, cols, filas, tile, ox, oy, posNucleo, escenario);
+
+        // 10. Barras de HP y etiquetas visibles sobre la niebla
+        dibujarEtiquetasSobreNiebla(g2, tile, ox, oy);
+
+        // 11. Banners de estado (Sala de espera, Cuenta regresiva final o Fin de partida)
         dibujarBanners(g2);
 
         g2.dispose();
     }
 
-    private void dibujarMapa(Graphics2D g2, int cols, int filas, int tile, int ox, int oy, double pulso) {
+    private void dibujarFondoExterior(Graphics2D g2, TipoEscenario esc) {
+        if (esc == TipoEscenario.DESIERTO) {
+            g2.setColor(new Color(74, 46, 18));
+        } else if (esc == TipoEscenario.FUEGO) {
+            g2.setColor(new Color(48, 12, 10));
+        } else {
+            g2.setColor(new Color(14, 42, 66));
+        }
+        g2.fillRect(0, 0, getWidth(), getHeight());
+    }
+
+    private void dibujarSueloBase(Graphics2D g2, int cols, int filas, int tile, int ox, int oy, TipoEscenario esc) {
+        Color sueloA;
+        Color sueloB;
+        Color grilla;
+
+        if (esc == TipoEscenario.DESIERTO) {
+            sueloA = new Color(74, 44, 16);
+            sueloB = new Color(89, 54, 20);
+            grilla = new Color(251, 191, 36, 36);
+        } else if (esc == TipoEscenario.FUEGO) {
+            sueloA = new Color(36, 8, 10);
+            sueloB = new Color(46, 12, 15);
+            grilla = new Color(255, 69, 0, 38);
+        } else {
+            sueloA = new Color(11, 34, 61);
+            sueloB = new Color(15, 43, 76);
+            grilla = new Color(0, 229, 255, 38);
+        }
+
+        for (int fila = 0; fila < filas; fila++) {
+            for (int col = 0; col < cols; col++) {
+                int px = ox + col * tile;
+                int py = oy + fila * tile;
+                g2.setColor((fila + col) % 2 == 0 ? sueloA : sueloB);
+                g2.fillRect(px, py, tile, tile);
+                g2.setColor(grilla);
+                g2.drawRect(px, py, tile, tile);
+            }
+        }
+    }
+
+    private void dibujarCablesEnergeticos(Graphics2D g2, Point nucleo, List<Point> portales,
+                                          int tile, int ox, int oy, TipoEscenario esc, double pulso) {
+        if (nucleo == null || portales.isEmpty()) {
+            return;
+        }
+        int alpha = (int) (90 + 55 * pulso);
+        Color cableColor;
+        if (esc == TipoEscenario.DESIERTO) {
+            cableColor = new Color(251, 191, 36, alpha);
+        } else if (esc == TipoEscenario.FUEGO) {
+            cableColor = new Color(255, 87, 34, alpha);
+        } else {
+            cableColor = new Color(0, 229, 255, alpha);
+        }
+
+        int nx = ox + nucleo.x * tile + tile / 2;
+        int ny = oy + nucleo.y * tile + tile / 2;
+        g2.setColor(cableColor);
+        g2.setStroke(new BasicStroke(2.2f));
+        for (Point p : portales) {
+            int px = ox + p.x * tile + tile / 2;
+            int py = oy + p.y * tile + tile / 2;
+            g2.drawLine(px, py, nx, py);
+            g2.drawLine(nx, py, nx, ny);
+        }
+        g2.setStroke(new BasicStroke(1f));
+    }
+
+    private void dibujarElementosMapa(Graphics2D g2, int cols, int filas, int tile, int ox, int oy,
+                                      TipoEscenario esc, double pulso) {
         String mapa = estadoActual.mapaCodificado;
         for (int fila = 0; fila < filas; fila++) {
             for (int col = 0; col < cols; col++) {
@@ -108,33 +202,27 @@ public class PanelJuego2D extends JPanel {
                 int px = ox + col * tile;
                 int py = oy + fila * tile;
 
-                // Suelo base de mazmorra
-                g2.setColor((fila + col) % 2 == 0 ? new Color(24, 30, 40) : new Color(21, 26, 35));
-                g2.fillRect(px, py, tile, tile);
-                g2.setColor(new Color(32, 39, 52));
-                g2.drawRect(px, py, tile, tile);
-
                 switch (c) {
                     case '#':
-                        dibujarMuroFijo(g2, px, py, tile);
+                        dibujarMuroTematico(g2, px, py, tile, esc, fila, col);
                         break;
                     case 'B':
-                        dibujarBloqueDestructible(g2, px, py, tile);
+                        dibujarBloqueDestructibleTematico(g2, px, py, tile, esc);
                         break;
                     case 'T':
-                        dibujarTrampaMuro(g2, px, py, tile, pulso);
+                        dibujarEstelaLightRibbon(g2, px, py, tile, pulso);
                         break;
                     case 'N':
-                        dibujarNucleoEnergia(g2, px, py, tile, pulso);
+                        dibujarNucleoEnergia(g2, px, py, tile, esc, pulso);
                         break;
                     case '1':
-                        dibujarZonaEscape(g2, px, py, tile, "Z1", EstilosUI.AZUL_TIRADOR, pulso);
+                        dibujarPortalTeletransportador(g2, px, py, tile, "P1", new Color(245, 158, 11), pulso);
                         break;
                     case '2':
-                        dibujarZonaEscape(g2, px, py, tile, "Z2", EstilosUI.VERDE_SALUD, pulso);
+                        dibujarPortalTeletransportador(g2, px, py, tile, "P2", EstilosUI.VERDE_SALUD, pulso);
                         break;
                     case '3':
-                        dibujarZonaEscape(g2, px, py, tile, "Z3", EstilosUI.MORADO_SABOTEADOR, pulso);
+                        dibujarPortalTeletransportador(g2, px, py, tile, "P3", EstilosUI.CIAN_CRISTAL, pulso);
                         break;
                     default:
                         break;
@@ -143,75 +231,305 @@ public class PanelJuego2D extends JPanel {
         }
     }
 
-    private void dibujarMuroFijo(Graphics2D g2, int px, int py, int tile) {
-        g2.setColor(new Color(44, 52, 66));
-        g2.fillRect(px, py, tile, tile);
-        g2.setColor(new Color(68, 79, 98));
-        g2.fillRect(px + 2, py + 2, tile - 4, Math.max(4, tile / 5));
-        g2.setColor(new Color(28, 33, 43));
-        g2.drawRect(px, py, tile - 1, tile - 1);
+    private void dibujarMuroTematico(Graphics2D g2, int x, int y, int tile, TipoEscenario esc, int fila, int col) {
+        if (esc == TipoEscenario.HIELO) {
+            // Bloque de hielo ultra-translúcido con aristas cortadas y reflejos cristalinos
+            int seed = (fila * 13 + col * 29) % 5;
+            Polygon bloque = new Polygon(
+                    new int[]{x + 3, x + 10 + seed, x + tile - 5, x + tile - 2, x + tile - 3, x + tile - 10, x + 5, x + 2},
+                    new int[]{y + 7, y + 2, y + 3, y + 10, y + tile - 5, y + tile - 2, y + tile - 3, y + tile - 11},
+                    8
+            );
+            g2.setColor(new Color(125, 211, 252, 42));
+            g2.fillPolygon(bloque);
+
+            // Faceta superior cristalina
+            Polygon facetaTop = new Polygon(
+                    new int[]{x + 4, x + 11 + seed, x + tile - 6, x + tile - 10, x + 10},
+                    new int[]{y + 8, y + 3, y + 4, y + 14, y + 15},
+                    5
+            );
+            g2.setColor(new Color(224, 247, 255, 72));
+            g2.fillPolygon(facetaTop);
+
+            // Aristas internas de cristal transparente
+            g2.setColor(new Color(255, 255, 255, 135));
+            g2.drawLine(x + 10, y + 15, x + 6, y + tile - 4);
+            g2.drawLine(x + tile - 10, y + 14, x + tile - 4, y + tile - 6);
+            g2.drawLine(x + 10, y + 15, x + tile - 10, y + 14);
+
+            // Reflejo diagonal blanco
+            Polygon brillo = new Polygon(
+                    new int[]{x + 13, x + 19, x + 11, x + 7},
+                    new int[]{y + 5, y + 5, y + 14, y + 14},
+                    4
+            );
+            g2.setColor(new Color(255, 255, 255, 165));
+            g2.fillPolygon(brillo);
+
+            g2.setColor(new Color(186, 230, 253, 195));
+            g2.setStroke(new BasicStroke(1.3f));
+            g2.drawPolygon(bloque);
+            g2.setStroke(new BasicStroke(1f));
+
+        } else if (esc == TipoEscenario.DESIERTO) {
+            // Muro de arena dorada con ondas de viento y granos
+            g2.setColor(new Color(0, 0, 0, 95));
+            g2.fillRect(x + 2, y + 4, tile, tile);
+
+            g2.setColor(new Color(194, 129, 53));
+            g2.fillRect(x, y, tile, tile);
+
+            Path2D duna = new Path2D.Double();
+            duna.moveTo(x, y + tile * 0.36);
+            duna.quadTo(x + tile * 0.35, y + tile * 0.14, x + tile * 0.70, y + tile * 0.32);
+            duna.quadTo(x + tile * 0.88, y + tile * 0.40, x + tile, y + tile * 0.26);
+            duna.lineTo(x + tile, y);
+            duna.lineTo(x, y);
+            duna.closePath();
+            g2.setColor(new Color(230, 173, 92));
+            g2.fill(duna);
+
+            g2.setColor(new Color(248, 213, 148));
+            g2.fillRect(x + 2, y + 2, tile - 4, Math.max(4, tile / 7));
+
+            g2.setColor(new Color(140, 83, 25));
+            g2.fillRect(x, y + tile - 6, tile, 6);
+
+            int seed = (fila * 19 + col * 37) % 12;
+            g2.setColor(new Color(254, 243, 199));
+            g2.fillRect(x + 6 + seed, y + tile / 2, 2, 2);
+            g2.fillRect(x + tile - 10 - (seed % 7), y + tile - 14, 2, 2);
+
+            g2.setColor(new Color(110, 61, 18));
+            g2.drawRect(x, y, tile - 1, tile - 1);
+
+        } else {
+            // Muro de Fuego Vivo: pedestal oscuro + llamitas animadas danzando
+            g2.setColor(new Color(30, 9, 11));
+            g2.fillRect(x, y, tile, tile);
+            g2.setColor(new Color(59, 16, 18));
+            g2.fillRect(x + 2, y + tile - 11, tile - 4, 9);
+            g2.setColor(new Color(127, 29, 29));
+            g2.drawRect(x + 1, y + tile - 11, tile - 2, 10);
+
+            double phase = fila * 7.0 + col * 11.0;
+            double sway = Math.sin(frameAnimacion * 0.30 + phase) * 3.2;
+            double flicker = Math.cos(frameAnimacion * 0.42 + phase) * 2.2;
+            double cx = x + tile / 2.0;
+            double baseY = y + tile - 7.0;
+
+            // Resplandor cálido
+            g2.setColor(new Color(255, 110, 0, 58));
+            g2.fillOval(x + 2, y + 2, tile - 4, tile - 4);
+
+            // Llama exterior roja
+            Path2D llamaRoja = new Path2D.Double();
+            llamaRoja.moveTo(cx - tile * 0.33, baseY);
+            llamaRoja.quadTo(cx - tile * 0.35, baseY - tile * 0.40, cx + sway, y + 3 + flicker);
+            llamaRoja.quadTo(cx + tile * 0.35, baseY - tile * 0.40, cx + tile * 0.33, baseY);
+            llamaRoja.closePath();
+            g2.setColor(new Color(239, 68, 68));
+            g2.fill(llamaRoja);
+
+            // Llama media naranja
+            Path2D llamaNaranja = new Path2D.Double();
+            llamaNaranja.moveTo(cx - tile * 0.23, baseY);
+            llamaNaranja.quadTo(cx - tile * 0.23, baseY - tile * 0.32, cx + sway * 0.7, y + tile * 0.24 + flicker * 0.7);
+            llamaNaranja.quadTo(cx + tile * 0.23, baseY - tile * 0.32, cx + tile * 0.23, baseY);
+            llamaNaranja.closePath();
+            g2.setColor(new Color(249, 115, 22));
+            g2.fill(llamaNaranja);
+
+            // Núcleo interior amarillo
+            Path2D llamaAmarilla = new Path2D.Double();
+            llamaAmarilla.moveTo(cx - tile * 0.12, baseY);
+            llamaAmarilla.quadTo(cx - tile * 0.12, baseY - tile * 0.20, cx + sway * 0.4, y + tile * 0.44 + flicker * 0.4);
+            llamaAmarilla.quadTo(cx + tile * 0.12, baseY - tile * 0.20, cx + tile * 0.12, baseY);
+            llamaAmarilla.closePath();
+            g2.setColor(new Color(253, 224, 71));
+            g2.fill(llamaAmarilla);
+
+            // Chispita flotante
+            int sparkOffset = (int) ((frameAnimacion + phase * 3) % 10);
+            g2.setColor(new Color(254, 240, 138));
+            g2.fillRect((int) (cx + sway) - 1, (int) (baseY - tile * 0.55 - sparkOffset * 0.6), 2, 2);
+        }
     }
 
-    private void dibujarBloqueDestructible(Graphics2D g2, int px, int py, int tile) {
-        g2.setColor(new Color(128, 86, 49));
-        g2.fillRoundRect(px + 2, py + 2, tile - 4, tile - 4, 6, 6);
-        g2.setColor(new Color(168, 118, 72));
-        g2.drawRoundRect(px + 3, py + 3, tile - 6, tile - 6, 5, 5);
-        // Grietas visuales indicando que es destructible
-        g2.setColor(new Color(74, 48, 26));
-        g2.drawLine(px + 5, py + tile / 2, px + tile - 5, py + tile / 2);
-        g2.drawLine(px + tile / 2, py + 4, px + tile / 2 - 3, py + tile / 2);
-        g2.drawLine(px + tile / 3, py + tile / 2, px + tile / 2 + 4, py + tile - 5);
+    private void dibujarBloqueDestructibleTematico(Graphics2D g2, int x, int y, int tile, TipoEscenario esc) {
+        g2.setColor(new Color(0, 0, 0, 105));
+        g2.fillOval(x + 4, y + tile - 8, tile - 8, 7);
+
+        if (esc == TipoEscenario.HIELO) {
+            // Pedacitos / prismas de hielo translúcidos (3 fragmentos cristalinos)
+            Polygon izq = new Polygon(
+                    new int[]{x + 5, x + 4, x + 13, x + 19, x + 15},
+                    new int[]{y + tile - 7, y + 17, y + 9, y + 18, y + tile - 6},
+                    5
+            );
+            g2.setColor(new Color(56, 189, 248, 82));
+            g2.fillPolygon(izq);
+            g2.setColor(new Color(224, 247, 255, 215));
+            g2.drawPolygon(izq);
+
+            Polygon centro = new Polygon(
+                    new int[]{x + 14, x + 13, x + tile / 2, x + tile - 12, x + tile - 15},
+                    new int[]{y + tile - 6, y + 13, y + 3, y + 12, y + tile - 6},
+                    5
+            );
+            g2.setColor(new Color(186, 230, 253, 98));
+            g2.fillPolygon(centro);
+            g2.setColor(new Color(255, 255, 255, 225));
+            g2.drawPolygon(centro);
+
+            Polygon der = new Polygon(
+                    new int[]{x + tile - 15, x + tile - 13, x + tile - 6, x + tile - 4},
+                    new int[]{y + tile - 6, y + 17, y + 14, y + tile - 8},
+                    4
+            );
+            g2.setColor(new Color(125, 211, 252, 88));
+            g2.fillPolygon(der);
+            g2.setColor(new Color(224, 247, 255, 200));
+            g2.drawPolygon(der);
+
+            // Destello estrella en la punta
+            g2.setColor(Color.WHITE);
+            g2.fillRect(x + tile / 2 - 1, y + 2, 2, 5);
+            g2.fillRect(x + tile / 2 - 3, y + 4, 6, 1);
+
+        } else if (esc == TipoEscenario.DESIERTO) {
+            // Caja / bloque de arenisca agrietada destructible
+            g2.setColor(new Color(133, 77, 14));
+            g2.fillRect(x + 5, y + 5, tile - 10, tile - 10);
+            g2.setColor(new Color(202, 138, 4));
+            g2.fillRect(x + 7, y + 7, tile - 14, tile - 14);
+            g2.setColor(new Color(66, 32, 6));
+            g2.setStroke(new BasicStroke(1.5f));
+            g2.drawRect(x + 5, y + 5, tile - 10, tile - 10);
+            g2.drawLine(x + 7, y + 7, x + tile - 7, y + tile - 7);
+            g2.drawLine(x + tile - 7, y + 7, x + 7, y + tile - 7);
+            g2.setStroke(new BasicStroke(1f));
+        } else {
+            // Roca volcánica resquebrajada destructible
+            Polygon roca = new Polygon(
+                    new int[]{x + 6, x + 5, x + 17, x + tile - 5, x + tile - 5},
+                    new int[]{y + tile - 6, y + 12, y + 5, y + 11, y + tile - 7},
+                    5
+            );
+            g2.setColor(new Color(69, 26, 26));
+            g2.fillPolygon(roca);
+            g2.setColor(new Color(251, 146, 60));
+            g2.setStroke(new BasicStroke(1.8f));
+            g2.drawLine(x + 11, y + 12, x + tile / 2, y + tile / 2 + 2);
+            g2.drawLine(x + tile / 2, y + tile / 2 + 2, x + tile - 10, y + 15);
+            g2.drawLine(x + tile / 2, y + tile / 2 + 2, x + tile / 2 - 2, y + tile - 8);
+            g2.setStroke(new BasicStroke(1f));
+        }
     }
 
-    private void dibujarTrampaMuro(Graphics2D g2, int px, int py, int tile, double pulso) {
-        int alpha = (int) (170 + 60 * pulso);
-        g2.setColor(new Color(147, 51, 234, alpha));
+    private void dibujarEstelaLightRibbon(Graphics2D g2, int px, int py, int tile, double pulso) {
+        int alpha = (int) (125 + 65 * pulso);
+        g2.setColor(new Color(0, 229, 255, alpha));
         g2.fillRoundRect(px + 3, py + 3, tile - 6, tile - 6, 8, 8);
-        g2.setColor(new Color(233, 213, 255));
-        g2.setStroke(new BasicStroke(2f));
+        g2.setColor(new Color(224, 247, 255));
+        g2.setStroke(new BasicStroke(2.2f));
         g2.drawRoundRect(px + 3, py + 3, tile - 6, tile - 6, 8, 8);
-        g2.drawLine(px + 8, py + 8, px + tile - 8, py + tile - 8);
-        g2.drawLine(px + tile - 8, py + 8, px + 8, py + tile - 8);
+        g2.drawLine(px + 8, py + tile / 2, px + tile - 8, py + tile / 2);
+        g2.drawLine(px + tile / 2, py + 8, px + tile / 2, py + tile - 8);
         g2.setStroke(new BasicStroke(1f));
     }
 
-    private void dibujarNucleoEnergia(Graphics2D g2, int px, int py, int tile, double pulso) {
+    /**
+     * Dibuja un portal teletransportador luminoso con arco de salida y etiqueta P1 / P2 / P3.
+     */
+    private void dibujarPortalTeletransportador(Graphics2D g2, int px, int py, int tile,
+                                                String etiqueta, Color color, double pulso) {
+        int cx = px + tile / 2;
+        int cy = py + tile / 2;
+
+        // Resplandor base del teletransportador
+        int alphaGlow = (int) (55 + 45 * pulso);
+        g2.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), alphaGlow));
+        g2.fillRoundRect(px + 2, py + 2, tile - 4, tile - 4, 10, 10);
+
+        // Anillos concéntricos de teletransportador TRON
+        int rExt = (int) (tile * 0.42);
+        int rInt = (int) (tile * (0.26 + 0.04 * pulso));
+        g2.setColor(color);
+        g2.setStroke(new BasicStroke(2f));
+        g2.drawOval(cx - rExt, cy - rExt, rExt * 2, rExt * 2);
+
+        g2.setColor(new Color(255, 255, 255, 190));
+        g2.setStroke(new BasicStroke(1.3f));
+        g2.drawOval(cx - rInt, cy - rInt, rInt * 2, rInt * 2);
+
+        // Pequeño marco de portica de salida en la parte superior del pad
+        int arcoW = Math.max(12, tile / 3);
+        int arcoH = Math.max(7, tile / 5);
+        g2.setColor(color);
+        g2.setStroke(new BasicStroke(2f));
+        g2.drawArc(cx - arcoW / 2, py + 4, arcoW, arcoH * 2, 0, 180);
+        g2.setStroke(new BasicStroke(1f));
+
+        // Etiqueta clara P1 / P2 / P3
+        g2.setFont(new Font("Monospaced", Font.BOLD, Math.max(11, tile / 3)));
+        FontMetrics fm = g2.getFontMetrics();
+        int tx = cx - fm.stringWidth(etiqueta) / 2;
+        int ty = cy + fm.getAscent() / 2 + 1;
+        g2.setColor(new Color(0, 0, 0, 180));
+        g2.drawString(etiqueta, tx + 1, ty + 1);
+        g2.setColor(Color.WHITE);
+        g2.drawString(etiqueta, tx, ty);
+    }
+
+    private void dibujarNucleoEnergia(Graphics2D g2, int px, int py, int tile, TipoEscenario esc, double pulso) {
         float cx = px + tile / 2f;
         float cy = py + tile / 2f;
-        float radio = (float) (tile * (1.2 + 0.25 * pulso));
+        Color colorExt = (esc == TipoEscenario.FUEGO) ? new Color(255, 69, 0)
+                : (esc == TipoEscenario.DESIERTO) ? EstilosUI.ORO_NUCLEO
+                : EstilosUI.CIAN_CRISTAL;
+
+        float radio = (float) (tile * (1.25 + 0.25 * pulso));
         RadialGradientPaint aura = new RadialGradientPaint(
                 cx, cy, radio,
                 new float[]{0f, 0.5f, 1f},
                 new Color[]{
-                    new Color(255, 215, 64, 190),
-                    new Color(0, 229, 255, 85),
-                    new Color(0, 229, 255, 0)
+                    new Color(255, 255, 255, 210),
+                    new Color(colorExt.getRed(), colorExt.getGreen(), colorExt.getBlue(), 130),
+                    new Color(colorExt.getRed(), colorExt.getGreen(), colorExt.getBlue(), 0)
                 }
         );
         g2.setPaint(aura);
         g2.fill(new Ellipse2D.Float(cx - radio, cy - radio, radio * 2, radio * 2));
 
-        // Diamante central del Núcleo
-        int r = (int) (tile * 0.42);
+        // Anillo metálico del Reactor
+        int baseR = (int) (tile * 0.42);
+        g2.setColor(new Color(20, 30, 48));
+        g2.fillOval((int) cx - baseR, (int) cy - baseR, baseR * 2, baseR * 2);
+        g2.setColor(colorExt);
+        g2.setStroke(new BasicStroke(2f));
+        g2.drawOval((int) cx - baseR, (int) cy - baseR, baseR * 2, baseR * 2);
+
+        // Cristal interno del Reactor
+        int r = (int) (tile * 0.30);
         Polygon rombo = new Polygon(
                 new int[]{(int) cx, (int) cx + r, (int) cx, (int) cx - r},
                 new int[]{(int) cy - r, (int) cy, (int) cy + r, (int) cy},
                 4
         );
-        g2.setColor(EstilosUI.ORO_NUCLEO);
+        g2.setColor(colorExt);
         g2.fillPolygon(rombo);
         g2.setColor(Color.WHITE);
-        g2.setStroke(new BasicStroke(2f));
         g2.drawPolygon(rombo);
         g2.setStroke(new BasicStroke(1f));
 
         // Barra de vida del Núcleo en Modo Supervivencia
         if ("SUPERVIVENCIA".equalsIgnoreCase(estadoActual.modoJuego)) {
-            int bw = tile + 10;
+            int bw = tile + 12;
             int bx = (int) cx - bw / 2;
-            int by = py - 8;
-            g2.setColor(new Color(0, 0, 0, 180));
+            int by = py - 9;
+            g2.setColor(new Color(0, 0, 0, 190));
             g2.fillRect(bx, by, bw, 6);
             double ratio = Math.max(0.0, Math.min(1.0, (double) estadoActual.hpNucleo / Math.max(1, estadoActual.hpNucleoMax)));
             g2.setColor(EstilosUI.ORO_NUCLEO);
@@ -219,31 +537,13 @@ public class PanelJuego2D extends JPanel {
         }
     }
 
-    private void dibujarZonaEscape(Graphics2D g2, int px, int py, int tile, String etiqueta, Color color, double pulso) {
-        int alpha = (int) (65 + 45 * pulso);
-        g2.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), alpha));
-        g2.fillRect(px + 2, py + 2, tile - 4, tile - 4);
-        g2.setColor(color);
-        g2.setStroke(new BasicStroke(2f));
-        g2.drawRect(px + 3, py + 3, tile - 6, tile - 6);
-        g2.setStroke(new BasicStroke(1f));
-
-        g2.setFont(new Font("SansSerif", Font.BOLD, Math.max(10, tile / 3)));
-        FontMetrics fm = g2.getFontMetrics();
-        int tx = px + (tile - fm.stringWidth(etiqueta)) / 2;
-        int ty = py + (tile + fm.getAscent()) / 2 - 2;
-        g2.setColor(Color.WHITE);
-        g2.drawString(etiqueta, tx, ty);
-    }
-
     private void dibujarCristales(Graphics2D g2, int tile, int ox, int oy, double pulso) {
         for (EstadoJuegoDTO.CristalDTO c : estadoActual.cristales) {
             int cx = ox + c.x * tile + tile / 2;
             int cy = oy + c.y * tile + tile / 2 + (int) Math.round((pulso - 0.5) * 3.0);
-            int r = Math.max(6, (int) (tile * 0.25));
+            int r = Math.max(6, (int) (tile * 0.24));
 
-            // Pequeño destello
-            g2.setColor(new Color(0, 229, 255, 70));
+            g2.setColor(new Color(0, 229, 255, 78));
             g2.fillOval(cx - r - 4, cy - r - 4, (r + 4) * 2, (r + 4) * 2);
 
             Polygon gema = new Polygon(
@@ -264,7 +564,7 @@ public class PanelJuego2D extends JPanel {
             int py = oy + c.y * tile;
             int cx = px + tile / 2;
             int cy = py + tile / 2;
-            int r = Math.max(8, (int) (tile * 0.30));
+            int r = Math.max(8, (int) (tile * 0.29));
 
             Color color;
             String icono;
@@ -283,17 +583,19 @@ public class PanelJuego2D extends JPanel {
             }
 
             int halo = r + 3 + (int) (pulso * 3);
-            g2.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 65));
+            g2.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), 75));
             g2.fillOval(cx - halo, cy - halo, halo * 2, halo * 2);
 
-            g2.setColor(color);
+            g2.setColor(new Color(15, 23, 42));
             g2.fillOval(cx - r, cy - r, r * 2, r * 2);
-            g2.setColor(Color.WHITE);
+            g2.setColor(color);
+            g2.setStroke(new BasicStroke(2f));
             g2.drawOval(cx - r, cy - r, r * 2, r * 2);
+            g2.setStroke(new BasicStroke(1f));
 
             g2.setFont(new Font("SansSerif", Font.BOLD, Math.max(10, tile / 3)));
             FontMetrics fm = g2.getFontMetrics();
-            g2.setColor(Color.BLACK);
+            g2.setColor(color);
             g2.drawString(icono, cx - fm.stringWidth(icono) / 2, cy + fm.getAscent() / 2 - 2);
         }
     }
@@ -302,17 +604,30 @@ public class PanelJuego2D extends JPanel {
         for (EstadoJuegoDTO.ProyectilDTO p : estadoActual.proyectiles) {
             int cx = (int) Math.round(ox + (p.x + 0.5) * tile);
             int cy = (int) Math.round(oy + (p.y + 0.5) * tile);
+            int dx = deltaX(p.direccion);
+            int dy = deltaY(p.direccion);
 
             if (p.perforante) {
-                g2.setColor(new Color(0, 229, 255, 110));
-                g2.fillOval(cx - 10, cy - 10, 20, 20);
+                // Disco de Luz Perforante con estela láser cian TRON
+                g2.setColor(new Color(0, 229, 255, 140));
+                g2.setStroke(new BasicStroke(6f));
+                g2.drawLine(cx - dx * 20, cy - dy * 20, cx, cy);
                 g2.setColor(Color.WHITE);
-                g2.fillOval(cx - 5, cy - 5, 10, 10);
+                g2.setStroke(new BasicStroke(2f));
+                g2.drawLine(cx - dx * 16, cy - dy * 16, cx, cy);
+
+                g2.setColor(new Color(10, 25, 47));
+                g2.fillOval(cx - 7, cy - 7, 14, 14);
+                g2.setColor(EstilosUI.CIAN_CRISTAL);
+                g2.setStroke(new BasicStroke(2.5f));
+                g2.drawOval(cx - 7, cy - 7, 14, 14);
+                g2.setStroke(new BasicStroke(1f));
             } else {
-                g2.setColor(new Color(251, 146, 60));
-                g2.fillOval(cx - 5, cy - 5, 10, 10);
+                // Pulso de luz primario
+                g2.setColor(new Color(251, 146, 60, 150));
+                g2.fillOval(cx - 6, cy - 6, 12, 12);
                 g2.setColor(Color.YELLOW);
-                g2.fillOval(cx - 2, cy - 2, 4, 4);
+                g2.fillOval(cx - 3, cy - 3, 6, 6);
             }
         }
     }
@@ -321,36 +636,32 @@ public class PanelJuego2D extends JPanel {
         for (EstadoJuegoDTO.GuardiaDTO guardia : estadoActual.guardias) {
             int cx = (int) Math.round(ox + (guardia.x + 0.5) * tile);
             int cy = (int) Math.round(oy + (guardia.y + 0.5) * tile);
-            int r = Math.max(10, (int) (tile * 0.36));
             boolean persiguiendo = "PERSECUCION".equalsIgnoreCase(guardia.estado);
 
-            // Aura de alerta
-            Color auraColor = persiguiendo
-                    ? new Color(239, 68, 68, (int) (90 + 70 * pulso))
-                    : new Color(239, 68, 68, 40);
-            int radioAura = persiguiendo ? (int) (tile * 0.9) : (int) (tile * 0.6);
-            g2.setColor(auraColor);
-            g2.fillOval(cx - radioAura, cy - radioAura, radioAura * 2, radioAura * 2);
+            // Cono de escaneo láser direccional
+            double angBase = anguloDireccion(guardia.direccion);
+            double radioEscaneo = persiguiendo ? tile * 1.45 : tile * 1.05;
+            g2.setColor(persiguiendo
+                    ? new Color(255, 23, 68, (int) (55 + 35 * pulso))
+                    : new Color(255, 145, 0, 42));
+            g2.fill(new Arc2D.Double(cx - radioEscaneo, cy - radioEscaneo,
+                    radioEscaneo * 2, radioEscaneo * 2, angBase - 28, 56, Arc2D.PIE));
 
-            // Cuerpo del Guardia IA
-            g2.setColor(persiguiendo ? new Color(220, 38, 38) : new Color(153, 27, 27));
-            g2.fillOval(cx - r, cy - r, r * 2, r * 2);
-            g2.setColor(new Color(254, 202, 202));
-            g2.setStroke(new BasicStroke(2f));
-            g2.drawOval(cx - r, cy - r, r * 2, r * 2);
-            g2.setStroke(new BasicStroke(1f));
+            // Sombra en el suelo
+            g2.setColor(new Color(0, 0, 0, 130));
+            g2.fillOval(cx - 12, cy + tile / 3 - 2, 24, 9);
 
-            // Visor direccional
-            int vx = cx + deltaX(guardia.direccion) * (r / 2);
-            int vy = cy + deltaY(guardia.direccion) * (r / 2);
-            g2.setColor(Color.YELLOW);
-            g2.fillOval(vx - 3, vy - 3, 6, 6);
+            // Sprite Pixel-Art de Rinzler
+            BufferedImage sprite = SpritesPixelArt.getSpriteGuardia(persiguiendo);
+            SpritesPixelArt.dibujarCentrado(g2, sprite, cx, cy, (int) (tile * 0.88));
 
-            // Icono de alerta '!' si persigue
+            // Alerta ! LOCK-ON !
             if (persiguiendo) {
                 g2.setColor(EstilosUI.ORO_NUCLEO);
-                g2.setFont(new Font("SansSerif", Font.BOLD, 16));
-                g2.drawString("!", cx - 3, cy - r - 5);
+                g2.setFont(new Font("Monospaced", Font.BOLD, 11));
+                FontMetrics fm = g2.getFontMetrics();
+                String txt = "! LOCK-ON !";
+                g2.drawString(txt, cx - fm.stringWidth(txt) / 2, cy - tile / 2 - 4);
             }
         }
     }
@@ -362,8 +673,8 @@ public class PanelJuego2D extends JPanel {
             }
             float cx = (float) (ox + (j.x + 0.5) * tile);
             float cy = (float) (oy + (j.y + 0.5) * tile);
-            float radio = (float) (tile * (0.8 + j.nivelResplandor * 0.25 + 0.15 * pulso));
-            int intensidad = Math.min(200, (int) (75 + j.nivelResplandor * 18));
+            float radio = (float) (tile * (0.85 + j.nivelResplandor * 0.25 + 0.15 * pulso));
+            int intensidad = Math.min(205, (int) (80 + j.nivelResplandor * 18));
 
             RadialGradientPaint glow = new RadialGradientPaint(
                     cx, cy, radio,
@@ -379,76 +690,85 @@ public class PanelJuego2D extends JPanel {
         }
     }
 
-    private void dibujarJugadores(Graphics2D g2, int tile, int ox, int oy) {
+    private void dibujarJugadores(Graphics2D g2, int tile, int ox, int oy, double pulso) {
         for (EstadoJuegoDTO.JugadorDTO j : estadoActual.jugadores) {
             boolean esMio = (j.id == miJugadorId);
-            // Un rival camuflado es completamente invisible para los demás jugadores
             if (!esMio && j.camuflajeActivo) {
                 continue;
             }
 
             int cx = (int) Math.round(ox + (j.x + 0.5) * tile);
             int cy = (int) Math.round(oy + (j.y + 0.5) * tile);
-            int r = Math.max(10, (int) (tile * 0.36));
 
             Composite compAnterior = g2.getComposite();
             if (!j.vivo) {
-                g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.30f));
+                g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.28f));
             } else if (j.camuflajeActivo && esMio) {
                 g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.42f));
             }
 
-            Color colorBase = EstilosUI.parsearColorHex(j.colorHex, EstilosUI.AZUL_TIRADOR);
+            // Sombra proyectada
+            g2.setColor(new Color(0, 0, 0, 130));
+            g2.fillOval(cx - 12, cy + tile / 3, 24, 9);
 
-            // Escudo temporal del Tanque
+            // Anillo de color del jugador bajo los pies
+            Color auraJugador = EstilosUI.parsearColorHex(j.colorHex, EstilosUI.CIAN_CRISTAL);
+            g2.setColor(new Color(auraJugador.getRed(), auraJugador.getGreen(), auraJugador.getBlue(), esMio ? 165 : 105));
+            g2.setStroke(new BasicStroke(esMio ? 2f : 1.3f));
+            g2.drawOval(cx - 13, cy + tile / 4, 26, 11);
+            g2.setStroke(new BasicStroke(1f));
+
+            // Bóveda Hexagonal giratoria del Tanque (Daft Silver)
             if (j.vivo && j.escudoActivo) {
-                g2.setColor(new Color(0, 229, 255, 80));
-                g2.fillOval(cx - r - 6, cy - r - 6, (r + 6) * 2, (r + 6) * 2);
-                g2.setColor(EstilosUI.CIAN_CRISTAL);
-                g2.setStroke(new BasicStroke(2.5f));
-                g2.drawOval(cx - r - 6, cy - r - 6, (r + 6) * 2, (r + 6) * 2);
+                Polygon hex = new Polygon();
+                double radioHex = tile * 0.58;
+                double rot = frameAnimacion * 0.08;
+                for (int i = 0; i < 6; i++) {
+                    double ang = (Math.PI / 3.0) * i + rot;
+                    hex.addPoint((int) Math.round(cx + Math.cos(ang) * radioHex),
+                            (int) Math.round(cy + Math.sin(ang) * radioHex));
+                }
+                g2.setColor(new Color(16, 185, 129, (int) (55 + 25 * pulso)));
+                g2.fillPolygon(hex);
+                g2.setColor(new Color(52, 211, 153));
+                g2.setStroke(new BasicStroke(2.2f));
+                g2.drawPolygon(hex);
                 g2.setStroke(new BasicStroke(1f));
             }
 
-            // Silueta diferenciada por clase de héroe
-            g2.setColor(colorBase);
-            if ("TANQUE".equalsIgnoreCase(j.tipoHeroe)) {
-                g2.fillRoundRect(cx - r, cy - r, r * 2, r * 2, 8, 8);
-                g2.setColor(Color.WHITE);
-                g2.setStroke(new BasicStroke(esMio ? 2.5f : 1.5f));
-                g2.drawRoundRect(cx - r, cy - r, r * 2, r * 2, 8, 8);
-            } else if ("SABOTEADOR".equalsIgnoreCase(j.tipoHeroe)) {
-                Polygon rombo = new Polygon(
-                        new int[]{cx, cx + r, cx, cx - r},
-                        new int[]{cy - r, cy, cy + r, cy},
-                        4
-                );
-                g2.fillPolygon(rombo);
-                g2.setColor(Color.WHITE);
-                g2.setStroke(new BasicStroke(esMio ? 2.5f : 1.5f));
-                g2.drawPolygon(rombo);
-            } else {
-                // Tirador
-                g2.fillOval(cx - r, cy - r, r * 2, r * 2);
-                g2.setColor(Color.WHITE);
-                g2.setStroke(new BasicStroke(esMio ? 2.5f : 1.5f));
-                g2.drawOval(cx - r, cy - r, r * 2, r * 2);
-            }
-            g2.setStroke(new BasicStroke(1f));
+            // Sprite Pixel-Art estilizado (Daft Gold, Daft Silver o Sam Flynn)
+            BufferedImage sprite = SpritesPixelArt.getSpriteHeroe(j.tipoHeroe);
+            SpritesPixelArt.dibujarCentrado(g2, sprite, cx, cy - 2, (int) (tile * 0.96));
 
-            // Indicador de dirección / arma
+            // Pequeño indicador direccional luminoso
             int dx = deltaX(j.direccion);
             int dy = deltaY(j.direccion);
-            g2.setColor(Color.WHITE);
-            g2.setStroke(new BasicStroke(3f));
-            g2.drawLine(cx, cy, cx + dx * (r + 4), cy + dy * (r + 4));
-            g2.setStroke(new BasicStroke(1f));
+            g2.setColor(auraJugador);
+            g2.fillOval(cx + dx * (tile / 2 - 2) - 3, cy + dy * (tile / 2 - 2) - 3, 6, 6);
 
             g2.setComposite(compAnterior);
         }
     }
 
-    private void dibujarNieblaDeGuerra(Graphics2D g2, int cols, int filas, int tile, int ox, int oy) {
+    private void dibujarParticulasBioma(Graphics2D g2, int ox, int oy, int w, int h, TipoEscenario esc) {
+        for (int i = 0; i < 18; i++) {
+            int px = ox + (int) ((i * 97 + frameAnimacion * (esc == TipoEscenario.DESIERTO ? 3.0 : 1.0)) % w);
+            int py = oy + (int) (((i * 61 + frameAnimacion * (esc == TipoEscenario.FUEGO ? -2.0 : 1.5)) % h + h) % h);
+            if (esc == TipoEscenario.HIELO) {
+                g2.setColor(new Color(224, 247, 255, 145));
+                g2.fillRect(px, py, 3, 3);
+            } else if (esc == TipoEscenario.DESIERTO) {
+                g2.setColor(new Color(253, 224, 71, 100));
+                g2.fillRect(px, py, 7, 2);
+            } else {
+                g2.setColor(new Color(255, 140, 40, 185));
+                g2.fillRect(px, py, 3, 3);
+            }
+        }
+    }
+
+    private void dibujarNieblaDeGuerra(Graphics2D g2, int cols, int filas, int tile, int ox, int oy,
+                                       Point posNucleo, TipoEscenario esc) {
         EstadoJuegoDTO.JugadorDTO mio = buscarJugador(miJugadorId);
         if (mio == null || !estadoActual.enCurso) {
             return;
@@ -458,29 +778,28 @@ public class PanelJuego2D extends JPanel {
         int altoMapa = filas * tile;
         Area niebla = new Area(new Rectangle2D.Double(ox, oy, anchoMapa, altoMapa));
 
-        // 1. Radio de visión del jugador local
         double vision = tile * 5.8;
         double mx = ox + (mio.x + 0.5) * tile;
         double my = oy + (mio.y + 0.5) * tile;
         niebla.subtract(new Area(new Ellipse2D.Double(mx - vision, my - vision, vision * 2, vision * 2)));
 
-        // 2. El Núcleo de Energía siempre ilumina el centro
-        double nx = ox + (cols / 2.0) * tile;
-        double ny = oy + (filas / 2.0) * tile;
-        double radioNucleo = tile * 2.6;
-        niebla.subtract(new Area(new Ellipse2D.Double(nx - radioNucleo, ny - radioNucleo, radioNucleo * 2, radioNucleo * 2)));
+        if (posNucleo != null) {
+            double nx = ox + (posNucleo.x + 0.5) * tile;
+            double ny = oy + (posNucleo.y + 0.5) * tile;
+            double radioNucleo = tile * 2.8;
+            niebla.subtract(new Area(new Ellipse2D.Double(nx - radioNucleo, ny - radioNucleo, radioNucleo * 2, radioNucleo * 2)));
+        }
 
-        // 3. Los jugadores que cargan cristales delatan su posición exacta a través de la niebla
         for (EstadoJuegoDTO.JugadorDTO j : estadoActual.jugadores) {
             if (j.vivo && !j.camuflajeActivo && j.nivelResplandor > 0.0) {
                 double rx = ox + (j.x + 0.5) * tile;
                 double ry = oy + (j.y + 0.5) * tile;
-                double radioBrillo = tile * (1.4 + j.nivelResplandor * 0.35);
+                double radioBrillo = tile * (1.5 + j.nivelResplandor * 0.35);
                 niebla.subtract(new Area(new Ellipse2D.Double(rx - radioBrillo, ry - radioBrillo, radioBrillo * 2, radioBrillo * 2)));
             }
         }
 
-        g2.setColor(new Color(6, 9, 15, 115));
+        g2.setColor(new Color(4, 7, 14, esc.getOpacidadNiebla()));
         g2.fill(niebla);
     }
 
@@ -491,30 +810,26 @@ public class PanelJuego2D extends JPanel {
             if (!esMio && j.camuflajeActivo) {
                 continue;
             }
-            // Si es rival sin resplandor y está lejos en la niebla, ocultar barra
             if (!esMio && j.nivelResplandor <= 0.0 && mio != null && estadoActual.enCurso) {
                 double dist = Math.hypot(j.x - mio.x, j.y - mio.y);
-                if (dist > 6.0) {
+                if (dist > 6.2) {
                     continue;
                 }
             }
 
             int cx = (int) Math.round(ox + (j.x + 0.5) * tile);
             int cy = (int) Math.round(oy + (j.y + 0.5) * tile);
-            int r = Math.max(10, (int) (tile * 0.36));
 
-            // Barra de HP sobre el avatar
-            int bw = Math.max(34, tile);
+            int bw = Math.max(34, tile - 2);
             int bx = cx - bw / 2;
-            int by = cy - r - 11;
-            g2.setColor(new Color(0, 0, 0, 190));
+            int by = cy - tile / 2 - 9;
+            g2.setColor(new Color(0, 0, 0, 200));
             g2.fillRect(bx, by, bw, 6);
             double ratio = Math.max(0.0, Math.min(1.0, (double) j.hp / Math.max(1, j.hpMax)));
             g2.setColor(ratio > 0.35 ? EstilosUI.VERDE_SALUD : EstilosUI.ROJO_ALERTA);
             g2.fillRect(bx + 1, by + 1, (int) ((bw - 2) * ratio), 4);
 
-            // Etiqueta de nombre + cristales cargados o respawn
-            g2.setFont(new Font("SansSerif", Font.BOLD, 11));
+            g2.setFont(new Font("Monospaced", Font.BOLD, 11));
             String texto = j.vivo
                     ? ("P" + j.id + (j.cristalesInventario > 0 ? " ♦" + j.cristalesInventario : ""))
                     : String.format(Locale.US, "P%d (%.1fs)", j.id, j.tiempoRespawn);
@@ -528,17 +843,17 @@ public class PanelJuego2D extends JPanel {
         if (estadoActual.enCuentaRegresiva && estadoActual.enCurso && !estadoActual.terminado) {
             String banner = String.format(Locale.US, "¡CUENTA REGRESIVA FINAL! P%d extrae en %.1fs",
                     estadoActual.idLiderCuentaRegresiva, estadoActual.tiempoCuentaRegresiva);
-            dibujarBannerSuperior(g2, banner, new Color(220, 38, 38, 220), Color.WHITE);
+            dibujarBannerSuperior(g2, banner, new Color(220, 38, 38, 230), Color.WHITE);
         } else if (!estadoActual.enCurso && !estadoActual.terminado) {
             String banner = "SALA DE ESPERA (" + estadoActual.jugadores.size()
                     + "/3 jugadores) — Presiona F2 o 'Iniciar Partida' para comenzar";
-            dibujarBannerSuperior(g2, banner, new Color(15, 23, 42, 225), EstilosUI.ORO_NUCLEO);
+            dibujarBannerSuperior(g2, banner, new Color(10, 18, 34, 230), EstilosUI.CIAN_CRISTAL);
         } else if (estadoActual.terminado) {
-            g2.setColor(new Color(0, 0, 0, 165));
+            g2.setColor(new Color(0, 0, 0, 175));
             g2.fillRect(0, 0, getWidth(), getHeight());
 
             g2.setFont(new Font("SansSerif", Font.BOLD, 28));
-            String titulo = (estadoActual.ganadorId >= 0) ? "¡PARTIDA FINALIZADA!" : "¡DERROTA!";
+            String titulo = (estadoActual.ganadorId >= 0) ? "¡EXTRACCIÓN COMPLETADA!" : "¡FIN DE LA RED — DERROTA!";
             Color colorTitulo = (estadoActual.ganadorId >= 0) ? EstilosUI.ORO_NUCLEO : EstilosUI.ROJO_ALERTA;
             FontMetrics fm = g2.getFontMetrics();
             g2.setColor(colorTitulo);
@@ -559,18 +874,18 @@ public class PanelJuego2D extends JPanel {
     }
 
     private void dibujarBannerSuperior(Graphics2D g2, String texto, Color fondo, Color textoColor) {
-        g2.setFont(new Font("SansSerif", Font.BOLD, 14));
+        g2.setFont(new Font("SansSerif", Font.BOLD, 13));
         FontMetrics fm = g2.getFontMetrics();
-        int w = fm.stringWidth(texto) + 36;
-        int h = 34;
+        int w = fm.stringWidth(texto) + 34;
+        int h = 32;
         int x = (getWidth() - w) / 2;
-        int y = 12;
+        int y = 10;
 
         g2.setColor(fondo);
-        g2.fillRoundRect(x, y, w, h, 14, 14);
+        g2.fillRoundRect(x, y, w, h, 12, 12);
         g2.setColor(textoColor);
-        g2.drawRoundRect(x, y, w, h, 14, 14);
-        g2.drawString(texto, x + 18, y + 22);
+        g2.drawRoundRect(x, y, w, h, 12, 12);
+        g2.drawString(texto, x + 17, y + 21);
     }
 
     private void dibujarMensajeCentrado(Graphics2D g2, String msg, Color color) {
@@ -578,6 +893,34 @@ public class PanelJuego2D extends JPanel {
         FontMetrics fm = g2.getFontMetrics();
         g2.setColor(color);
         g2.drawString(msg, (getWidth() - fm.stringWidth(msg)) / 2, getHeight() / 2);
+    }
+
+    private Point buscarPosicionChar(String mapa, int cols, int filas, char objetivo) {
+        for (int f = 0; f < filas; f++) {
+            for (int c = 0; c < cols; c++) {
+                int idx = f * cols + c;
+                if (idx < mapa.length() && mapa.charAt(idx) == objetivo) {
+                    return new Point(c, f);
+                }
+            }
+        }
+        return null;
+    }
+
+    private List<Point> buscarPortales(String mapa, int cols, int filas) {
+        List<Point> lista = new ArrayList<>();
+        for (int f = 0; f < filas; f++) {
+            for (int c = 0; c < cols; c++) {
+                int idx = f * cols + c;
+                if (idx < mapa.length()) {
+                    char ch = mapa.charAt(idx);
+                    if (ch == '1' || ch == '2' || ch == '3') {
+                        lista.add(new Point(c, f));
+                    }
+                }
+            }
+        }
+        return lista;
     }
 
     private EstadoJuegoDTO.JugadorDTO buscarJugador(int id) {
@@ -590,6 +933,19 @@ public class PanelJuego2D extends JPanel {
             }
         }
         return null;
+    }
+
+    private double anguloDireccion(String dir) {
+        if ("ARRIBA".equalsIgnoreCase(dir)) {
+            return 90;
+        }
+        if ("ABAJO".equalsIgnoreCase(dir)) {
+            return 270;
+        }
+        if ("IZQUIERDA".equalsIgnoreCase(dir)) {
+            return 180;
+        }
+        return 0;
     }
 
     private int deltaX(String dir) {

@@ -11,9 +11,11 @@ import modelo.fabrica.TipoHeroe;
 import modelo.ia.BuscadorRutaBFS;
 import modelo.ia.GuardiaIA;
 import modelo.mapa.Mapa;
+import modelo.mapa.TipoEscenario;
 import modelo.modos.ModoExtraccion;
 import modelo.modos.ModoSupervivencia;
 import modelo.modos.ResultadoVictoria;
+import modelo.motor.MotorJuego;
 
 /**
  * Prueba integral de los patrones Factory Method, Strategy (BFS y Victoria)
@@ -128,6 +130,34 @@ public class PruebaIAyVictoria {
         verificar(rDerrota.isTerminado() && rDerrota.getGanadorId() == -1,
                 "Si el Núcleo cae a 0 HP, el equipo pierde: " + rDerrota.getMensaje());
 
-        System.out.println("\nTODAS LAS PRUEBAS DE IA, PATRONES Y MODOS PASARON CORRECTAMENTE.");
+        // 6. Verificación de los 3 Escenarios (HIELO, DESIERTO, FUEGO): Layouts distintos y conectividad BFS
+        System.out.println("\n[6] Verificación de los 3 Escenarios (HIELO / DESIERTO / FUEGO):");
+        Mapa mapaHielo = new Mapa(TipoEscenario.HIELO);
+        Mapa mapaDesierto = new Mapa(TipoEscenario.DESIERTO);
+        Mapa mapaFuego = new Mapa(TipoEscenario.FUEGO);
+
+        verificar(mapaHielo.getNucleoEnergia().getX() != mapaDesierto.getNucleoEnergia().getX()
+                && mapaDesierto.getNucleoEnergia().getX() != mapaFuego.getNucleoEnergia().getX(),
+                "Los 3 escenarios ubican el Reactor en posiciones distintas: Hielo("
+                        + mapaHielo.getNucleoEnergia().getX() + "," + mapaHielo.getNucleoEnergia().getY()
+                        + "), Desierto(" + mapaDesierto.getNucleoEnergia().getX() + "," + mapaDesierto.getNucleoEnergia().getY()
+                        + "), Fuego(" + mapaFuego.getNucleoEnergia().getX() + "," + mapaFuego.getNucleoEnergia().getY() + ")");
+
+        for (TipoEscenario esc : TipoEscenario.values()) {
+            Mapa m = new Mapa(esc);
+            int nx = m.getNucleoEnergia().getX();
+            int ny = m.getNucleoEnergia().getY();
+            for (int pid = 1; pid <= 3; pid++) {
+                Point sp = m.getSpawnPoint(pid);
+                List<Point> ruta = bfs.calcularRuta(m, sp.x, sp.y, nx, ny);
+                verificar(!ruta.isEmpty(), esc.name() + ": P" + pid + " (" + sp.x + "," + sp.y
+                        + ") tiene ruta BFS válida al Reactor (" + ruta.size() + " pasos)");
+            }
+            MotorJuego motorEsc = new MotorJuego(modelo.modos.TipoModoJuego.EXTRACCION, esc);
+            verificar(motorEsc.getGuardias().size() == esc.getCantidadGuardias(),
+                    esc.name() + ": inicializa " + esc.getCantidadGuardias() + " Guardias Rinzler");
+        }
+
+        System.out.println("\nTODAS LAS PRUEBAS DE IA, PATRONES, MODOS Y 3 ESCENARIOS PASARON CORRECTAMENTE.");
     }
 }
